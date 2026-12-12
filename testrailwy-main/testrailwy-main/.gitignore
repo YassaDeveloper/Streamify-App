@@ -1,0 +1,12 @@
+node_modules/
+dist/
+
+# Never commit real credentials or generated key material.
+.env
+.env.*
+!.env.example
+backend/.keys/
+
+# User uploads are encrypted at rest but are still private data.
+backend/uploads/*
+!backend/uploads/.gitkeep
