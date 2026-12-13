@@ -108,8 +108,10 @@ let _jwtKeys = null;
 export function loadJwtKeyPair() {
   if (_jwtKeys) return _jwtKeys;
 
-  const priv = readOr("jwt-private.pem");
-  const pub = readOr("jwt-public.pem");
+  // Env vars (JWT_PRIVATE_KEY / JWT_PUBLIC_KEY) survive redeploys; files do not.
+  const fromEnvPem = (v) => (v ? v.replace(/\\n/g, "\n").trim() + "\n" : null);
+  const priv = fromEnvPem(process.env.JWT_PRIVATE_KEY) || readOr("jwt-private.pem");
+  const pub = fromEnvPem(process.env.JWT_PUBLIC_KEY) || readOr("jwt-public.pem");
   if (priv && pub) {
     try {
       const pubObj = crypto.createPublicKey(pub);
