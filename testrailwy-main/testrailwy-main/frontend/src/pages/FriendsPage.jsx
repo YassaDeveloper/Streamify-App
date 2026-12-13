@@ -33,6 +33,7 @@ import AvatarImage from "../components/AvatarImage";
 import GroupInfoModal from "../components/GroupInfoModal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { formatLastSeen, formatChatTime, generateAvatar } from "../lib/utils";
+import { watchChannelSafely, chatErrorReason } from "../lib/watchChannel";
 import { useT, tNow } from "../i18n";
 import { getStreamI18n } from "../i18n/streamI18n";
 import {
@@ -77,6 +78,7 @@ const FriendsPage = () => {
   const [deletingChat, setDeletingChat] = useState(false);
   const [keyIssue, setKeyIssue] = useState("");
   const openCidRef = useRef(null);
+  const openSeqRef = useRef(0);
 
   const { authUser } = useAuthUser();
   const identity = useIdentitySnapshot();
@@ -249,6 +251,7 @@ const FriendsPage = () => {
   }, [chatClient]);
 
   const openChat = async (chat) => {
+    const seq = ++openSeqRef.current;
     setSelectedChat(chat);
     setChannel(null);
     setKeyIssue("");
@@ -264,8 +267,9 @@ const FriendsPage = () => {
         chat.isGroup ? {} : { members: [authUser._id, chat.otherId] }
       );
       if (ch.cid !== openCidRef.current || !ch.initialized) {
-        await ch.watch();
+        await watchChannelSafely(chatClient, ch);
       }
+      if (openSeqRef.current !== seq) return; // user already picked another chat
       openCidRef.current = ch.cid;
       ch.markRead().catch(() => {});
       setChannel(ch);
@@ -280,7 +284,9 @@ const FriendsPage = () => {
       }
     } catch (error) {
       console.error("Error opening channel:", error);
-      toast.error(t("Could not open chat."));
+      if (openSeqRef.current !== seq) return;
+      const reason = chatErrorReason(error);
+      toast.error(reason ? `${t("Could not open chat.")} (${reason})` : t("Could not open chat."));
     }
   };
 
