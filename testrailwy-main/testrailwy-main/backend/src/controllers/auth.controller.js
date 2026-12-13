@@ -52,6 +52,7 @@ export function toSafeUser(user) {
     nativeLanguage: doc.nativeLanguage,
     learningLanguage: doc.learningLanguage,
     isOnboarded: doc.isOnboarded,
+    emailNotifications: doc.emailNotifications !== false,
     isOnline: doc.isOnline,
     lastSeen: doc.lastSeen,
     notificationsViewedAt: doc.notificationsViewedAt,
@@ -252,6 +253,21 @@ export async function onboard(req, res) {
     return res.status(200).json({ success: true, user: toSafeUser(updatedUser) });
   } catch (error) {
     console.error("Onboarding error:", error);
+    return res.status(500).json({ message: "Internal Server Error" });
+  }
+}
+
+export async function updateNotificationPrefs(req, res) {
+  try {
+    const { emailNotifications } = req.body || {};
+    if (typeof emailNotifications !== "boolean") {
+      return res.status(400).json({ message: "Nothing to update" });
+    }
+    await User.updateOne({ _id: req.user._id }, { $set: { emailNotifications } });
+    const updated = await User.findById(req.user._id);
+    return res.status(200).json({ success: true, user: toSafeUser(updated) });
+  } catch (error) {
+    console.error("Error updating notification prefs:", error);
     return res.status(500).json({ message: "Internal Server Error" });
   }
 }

@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router";
 import useAuthUser from "../hooks/useAuthUser";
 import AvatarImage from "./AvatarImage";
+import { useT } from "../i18n";
 import {
   BellIcon,
   HomeIcon,
@@ -12,6 +13,7 @@ import {
 
 const Sidebar = ({ onCollapse }) => {
   const { authUser } = useAuthUser();
+  const t = useT();
   const location = useLocation();
   const currentPath = location.pathname;
 
@@ -27,7 +29,7 @@ const Sidebar = ({ onCollapse }) => {
         <button
           className="btn btn-ghost btn-sm btn-circle shrink-0"
           onClick={onCollapse}
-          title="Close sidebar"
+          title={t("Close sidebar")}
         >
           <PanelLeftCloseIcon className="size-4" />
         </button>
@@ -41,7 +43,7 @@ const Sidebar = ({ onCollapse }) => {
           }`}
         >
           <HomeIcon className="size-5 text-base-content opacity-70" />
-          <span>Home</span>
+          <span>{t("Home")}</span>
         </Link>
 
         <Link
@@ -51,7 +53,7 @@ const Sidebar = ({ onCollapse }) => {
           }`}
         >
           <UsersIcon className="size-5 text-base-content opacity-70" />
-          <span>Friends</span>
+          <span>{t("Friends")}</span>
         </Link>
 
         <Link
@@ -61,7 +63,7 @@ const Sidebar = ({ onCollapse }) => {
           }`}
         >
           <BellIcon className="size-5 text-base-content opacity-70" />
-          <span>Notifications</span>
+          <span>{t("Notifications")}</span>
         </Link>
       </nav>
 
@@ -76,7 +78,7 @@ const Sidebar = ({ onCollapse }) => {
             <p className="font-semibold text-sm truncate">{authUser?.fullName}</p>
             <p className="text-xs text-success flex items-center gap-1">
               <span className="size-2 rounded-full bg-success inline-block" />
-              Online
+              {t("Online")}
             </p>
           </div>
           <SettingsIcon className="size-4 opacity-50" />

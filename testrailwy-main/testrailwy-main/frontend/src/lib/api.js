@@ -166,3 +166,17 @@ export async function getTlsFingerprint() {
   const response = await axiosInstance.get("/crypto/cert-fp");
   return response.data;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Notifications                                                               */
+/* -------------------------------------------------------------------------- */
+
+export async function getChatUnread() {
+  const response = await axiosInstance.get("/chat/unread");
+  return response.data?.count ?? 0;
+}
+
+export async function updateNotificationPrefs(prefs) {
+  const response = await axiosInstance.put("/auth/notification-prefs", prefs);
+  return response.data;
+}

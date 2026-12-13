@@ -1,3 +1,5 @@
+import { tNow } from "../i18n";
+
 export const capitialize = (str) => str.charAt(0).toUpperCase() + str.slice(1);
 
 const palette = [
@@ -35,37 +37,37 @@ export const generateAvatar = (name, seed = Date.now()) => {
 const pad = (n) => String(n).padStart(2, "0");
 
 export const formatLastSeen = (lastSeen) => {
-  if (!lastSeen) return "Offline";
+  if (!lastSeen) return tNow("Offline");
 
   const now = new Date();
   const then = new Date(lastSeen);
-  if (isNaN(then.getTime())) return "Offline";
+  if (isNaN(then.getTime())) return tNow("Offline");
 
   const diffMs = now.getTime() - then.getTime();
   const diffSec = Math.floor(diffMs / 1000);
   const timeStr = `${pad(then.getHours())}:${pad(then.getMinutes())}`;
 
-  if (diffSec < 60) return "Last seen just now";
+  if (diffSec < 60) return tNow("Last seen just now");
 
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `Last seen ${diffMin} min ago`;
+  if (diffMin < 60) return tNow("Last seen {n} min ago", { n: diffMin });
 
   const isToday = now.toDateString() === then.toDateString();
-  if (isToday) return `Last seen today at ${timeStr}`;
+  if (isToday) return tNow("Last seen today at {time}", { time: timeStr });
 
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (yesterday.toDateString() === then.toDateString()) {
-    return `Last seen yesterday at ${timeStr}`;
+    return tNow("Last seen yesterday at {time}", { time: timeStr });
   }
 
   const diffHr = Math.floor(diffMin / 60);
   if (diffHr < 24 && !isToday) {
-    return `Last seen today at ${timeStr}`;
+    return tNow("Last seen today at {time}", { time: timeStr });
   }
 
   const dateStr = `${pad(then.getDate())}/${pad(then.getMonth() + 1)}/${then.getFullYear()}`;
-  return `Last seen ${dateStr} at ${timeStr}`;
+  return tNow("Last seen {date} at {time}", { date: dateStr, time: timeStr });
 };
 
 export const formatChatTime = (timestamp) => {
@@ -76,8 +78,8 @@ export const formatChatTime = (timestamp) => {
   const now = new Date();
   const diffMin = Math.floor((now.getTime() - then.getTime()) / 60000);
 
-  if (diffMin < 1) return "now";
-  if (diffMin < 60) return `${diffMin}m`;
+  if (diffMin < 1) return tNow("now");
+  if (diffMin < 60) return tNow("{n}m", { n: diffMin });
 
   const isToday = now.toDateString() === then.toDateString();
   if (isToday) {
@@ -87,7 +89,7 @@ export const formatChatTime = (timestamp) => {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (yesterday.toDateString() === then.toDateString()) {
-    return "Yesterday";
+    return tNow("Yesterday");
   }
 
   return `${pad(then.getDate())}/${pad(then.getMonth() + 1)}/${then.getFullYear()}`;

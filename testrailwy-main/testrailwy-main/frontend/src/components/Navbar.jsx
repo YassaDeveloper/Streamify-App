@@ -5,9 +5,12 @@ import { BellIcon, LogOutIcon, PanelLeftOpenIcon, ShipWheelIcon } from "lucide-r
 import ThemeSelector from "./ThemeSelector";
 import AvatarImage from "./AvatarImage";
 import useLogout from "../hooks/useLogout";
+import LanguageSwitcher from "./LanguageSwitcher";
+import { useT } from "../i18n";
 
 const Navbar = ({ onOpenSidebar }) => {
   const { authUser } = useAuthUser();
+  const t = useT();
   const location = useLocation();
   const isChatPage = location.pathname?.startsWith("/chat");
   const { unreadCount } = useNotifications();
@@ -20,15 +23,15 @@ const Navbar = ({ onOpenSidebar }) => {
         <div className="flex items-center justify-end w-full gap-2 sm:gap-4">
           {onOpenSidebar && (
             <button
-              className="btn btn-ghost btn-circle mr-auto hidden lg:inline-flex"
+              className="btn btn-ghost btn-circle me-auto hidden lg:inline-flex"
               onClick={onOpenSidebar}
-              title="Open sidebar"
+              title={t("Open sidebar")}
             >
               <PanelLeftOpenIcon className="h-6 w-6 opacity-70" />
             </button>
           )}
           {isChatPage && (
-            <div className="mr-auto">
+            <div className="me-auto">
               <Link to="/" className="flex items-center gap-2.5">
                 <ShipWheelIcon className="size-8 sm:size-9 text-primary" />
                 <span className="text-2xl sm:text-3xl font-bold font-mono bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary tracking-wider">
@@ -47,11 +50,13 @@ const Navbar = ({ onOpenSidebar }) => {
               <BellIcon className="h-6 w-6 opacity-70" />
             </button>
             {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 size-5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center badge-pop shadow-lg">
+              <span className="absolute -top-1 -end-1 size-5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center badge-pop shadow-lg">
                 {unreadCount > 9 ? "9+" : unreadCount}
               </span>
             )}
           </Link>
+
+          <LanguageSwitcher />
 
           <ThemeSelector />
 
@@ -61,7 +66,7 @@ const Navbar = ({ onOpenSidebar }) => {
             </div>
           </Link>
 
-          <button className="btn btn-ghost btn-circle" onClick={() => logoutMutation()}>
+          <button className="btn btn-ghost btn-circle" onClick={() => logoutMutation()} title={t("Log out")} aria-label={t("Log out")}>
             <LogOutIcon className="h-6 w-6 opacity-70" />
           </button>
         </div>

@@ -1,6 +1,7 @@
 import { useChannelStateContext } from "stream-chat-react";
 import { formatLastSeen, generateAvatar } from "../lib/utils";
 import { UsersIcon } from "lucide-react";
+import { useT } from "../i18n";
 
 const CustomChannelHeader = ({
   friend,
@@ -10,6 +11,7 @@ const CustomChannelHeader = ({
   onlineUsersMap,
 }) => {
   const { channel } = useChannelStateContext();
+  const t = useT();
   const myId = channel?.getClient().user?.id;
   const members = channel
     ? Object.values(channel.state.members).filter((m) => m.user_id)
@@ -22,10 +24,10 @@ const CustomChannelHeader = ({
   let subtitleText = "";
 
   if (groupMode) {
-    displayName = channel?.data?.name || "Group";
+    displayName = channel?.data?.name || t("Group");
     avatar = channel?.data?.image || generateAvatar(displayName, displayName.length * 13 + 7);
     const description = channel?.data?.description?.trim();
-    subtitleText = description || `${members.length} participants`;
+    subtitleText = description || t("{count} participants", { count: members.length });
   } else {
     const otherMember = members.find((m) => m.user_id !== myId);
     displayName =
@@ -43,8 +45,8 @@ const CustomChannelHeader = ({
     const lastSeen = whoId ? onlineUsersMap.get(whoId) : null;
 
     subtitleText = isOnline
-      ? "Online"
-      : formatLastSeen(friend?.lastSeen || lastSeen);
+      ? t("Online")
+      : formatLastSeen(friend?.lastSeen || lastSeen, t);
   }
 
   return (
@@ -68,7 +70,7 @@ const CustomChannelHeader = ({
           <p className="text-xs flex items-center gap-1">
             <span
               className={`size-2 rounded-full inline-block ${
-                subtitleText === "Online" ? "bg-green-500" : "bg-gray-400"
+                subtitleText === t("Online") ? "bg-green-500" : "bg-gray-400"
               }`}
             />
             {subtitleText}

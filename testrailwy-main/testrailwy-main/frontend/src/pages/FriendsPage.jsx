@@ -33,6 +33,8 @@ import AvatarImage from "../components/AvatarImage";
 import GroupInfoModal from "../components/GroupInfoModal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { formatLastSeen, formatChatTime, generateAvatar } from "../lib/utils";
+import { useT, tNow } from "../i18n";
+import { getStreamI18n } from "../i18n/streamI18n";
 import {
   ChevronLeftIcon,
   LockIcon,
@@ -51,6 +53,7 @@ import {
 const STREAM_API_KEY = import.meta.env.VITE_STREAM_API_KEY;
 
 const FriendsPage = () => {
+  const t = useT();
   const [selectedChat, setSelectedChat] = useState(null);
   const [chatClient, setChatClient] = useState(null);
   const [channel, setChannel] = useState(null);
@@ -126,7 +129,7 @@ const FriendsPage = () => {
         if (!cancelled) setChatClient(client);
       } catch (error) {
         console.error("Error initializing chat client:", error);
-        if (!cancelled) toast.error("Could not connect to chat.");
+        if (!cancelled) toast.error(tNow("Could not connect to chat."));
       }
     };
     initClient();
@@ -159,7 +162,7 @@ const FriendsPage = () => {
         let lastSeen = null;
 
         if (isGroup) {
-          name = ch.data?.name || "Group";
+          name = ch.data?.name || tNow("Group");
           image = ch.data?.image || "";
         } else {
           const other = members.find((m) => m.user_id !== authUser._id);
@@ -189,7 +192,7 @@ const FriendsPage = () => {
               raw.startsWith(SM1_PREFIX) ||
               raw.startsWith(SM1_CONTROL_PREFIX)
             ) {
-              return "\u{1F510} Encrypted message";
+              return "\u{1F510} " + tNow("Encrypted message");
             }
             return raw;
           })(),
@@ -251,7 +254,7 @@ const FriendsPage = () => {
     setKeyIssue("");
     if (!chatClient) return;
     if (!identity.unlocked) {
-      toast.error("Unlock encrypted chats first.");
+      toast.error(t("Unlock encrypted chats first."));
       return;
     }
     try {
@@ -273,11 +276,11 @@ const FriendsPage = () => {
       // with a retry banner and sends stay fail-closed.
       const ready = await ensureChannelReady(ch);
       if (!ready.ready) {
-        setKeyIssue(ready.reason || "Encryption key is not ready yet.");
+        setKeyIssue(ready.reason || t("Encryption key is not ready yet."));
       }
     } catch (error) {
       console.error("Error opening channel:", error);
-      toast.error("Could not open chat.");
+      toast.error(t("Could not open chat."));
     }
   };
 
@@ -285,7 +288,7 @@ const FriendsPage = () => {
     if (!channel) return;
     setKeyIssue("");
     const ready = await ensureChannelReady(channel);
-    if (!ready.ready) setKeyIssue(ready.reason || "Encryption key is not ready yet.");
+    if (!ready.ready) setKeyIssue(ready.reason || t("Encryption key is not ready yet."));
   };
 
   const backToList = () => {
@@ -311,29 +314,29 @@ const FriendsPage = () => {
       await channel.sendMessage({
         text: `I've started a video call. Join me here: ${callUrl}`,
       });
-      toast.success("Video call link sent!");
+      toast.success(t("Video call link sent!"));
     } catch (error) {
       console.error("Could not start encrypted call:", error);
-      toast.error("Could not start the call. Please try again.");
+      toast.error(t("Could not start the call. Please try again."));
     }
   };
 
   const handleCreateGroup = async () => {
     if (!groupName.trim() || groupMemberIds.length === 0) {
-      toast.error("Group name and at least one member are required");
+      toast.error(t("Group name and at least one member are required"));
       return;
     }
     setCreatingGroup(true);
     try {
       await createGroup({ name: groupName.trim(), memberIds: groupMemberIds });
-      toast.success("Group created!");
+      toast.success(t("Group created!"));
       setShowGroupModal(false);
       setGroupName("");
       setGroupMemberIds([]);
       setCategory("groups");
       setTimeout(buildChats, 800);
     } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to create group");
+      toast.error(t(error.response?.data?.message || "Failed to create group"));
     } finally {
       setCreatingGroup(false);
     }
@@ -344,14 +347,14 @@ const FriendsPage = () => {
     setDeletingChat(true);
     try {
       await deleteChat(deleteChatTarget.id);
-      toast.success("Chat cleared");
+      toast.success(t("Chat cleared"));
       if (selectedChat?.id === deleteChatTarget.id && channel) {
         await channel.watch().catch(() => {});
       }
       setDeleteChatTarget(null);
       await buildChats();
     } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to clear chat");
+      toast.error(t(error.response?.data?.message || "Failed to clear chat"));
     } finally {
       setDeletingChat(false);
     }
@@ -405,13 +408,13 @@ const FriendsPage = () => {
     const lastSeen =
       (chat.otherId ? onlineUsersMap.get(chat.otherId) : null) || chat.lastSeen || null;
     const avatarSrc =
-      chat.image || generateAvatar(chat.name || "Group", chat.name?.length || 3);
+      chat.image || generateAvatar(chat.name || t("Group"), chat.name?.length || 3);
 
     return (
       <button
         key={chat.cid || chat.id}
         onClick={() => openChat(chat)}
-        className={`w-full flex items-center gap-3 p-3 hover:bg-base-300/70 transition-colors text-left ${
+        className={`w-full flex items-center gap-3 p-3 hover:bg-base-300/70 transition-colors text-start ${
           selectedChat?.id === chat.id ? "bg-base-300" : ""
         }`}
       >
@@ -424,7 +427,7 @@ const FriendsPage = () => {
           />
           {!chat.isGroup && (
             <span
-              className={`absolute bottom-0 right-0 size-3 rounded-full border-2 border-base-200 ${
+              className={`absolute bottom-0 end-0 size-3 rounded-full border-2 border-base-200 ${
                 isOnline ? "bg-green-500 online-dot" : "bg-gray-400"
               }`}
             />
@@ -435,7 +438,7 @@ const FriendsPage = () => {
             <p className="font-semibold truncate">
               {chat.name}
               {chat.isGroup && (
-                <span className="text-[10px] ml-1 opacity-50 font-normal">group</span>
+                <span className="text-[10px] ms-1 opacity-50 font-normal">{t("group")}</span>
               )}
             </p>
             {chat.lastAt && (
@@ -451,7 +454,7 @@ const FriendsPage = () => {
           <div className="flex items-center justify-between gap-2">
             {!chat.isGroup && !chat.lastText ? (
               isOnline ? (
-                <span className="text-xs text-green-500">Online</span>
+                <span className="text-xs text-green-500">{t("Online")}</span>
               ) : (
                 <span className="text-xs opacity-50 truncate">
                   {formatLastSeen(lastSeen)}
@@ -460,7 +463,7 @@ const FriendsPage = () => {
             ) : (
               <>
                 <p className="text-xs truncate opacity-70">
-                  {chat.lastText || (chat.isGroup ? "Say hi to the group" : "")}
+                  {chat.lastText || (chat.isGroup ? t("Say hi to the group") : "")}
                 </p>
                 {chat.unread > 0 && (
                   <span className="unread-pill shrink-0">
@@ -479,12 +482,12 @@ const FriendsPage = () => {
     <div className="flex h-full bg-base-100 min-h-0">
       {/* Collapsed rail - always lets the user reopen the list */}
       {!listOpen && (
-        <div className="hidden md:flex flex-col items-center gap-3 w-12 shrink-0 border-r border-base-300 bg-base-100 py-3">
+        <div className="hidden md:flex flex-col items-center gap-3 w-12 shrink-0 border-e border-base-300 bg-base-100 py-3">
           <button
             className="btn btn-ghost btn-sm btn-circle"
             onClick={() => setListOpen(true)}
-            title="Open chats"
-            aria-label="Open chats"
+            title={t("Open chats")}
+            aria-label={t("Open chats")}
           >
             <PanelLeftOpenIcon className="size-5" />
           </button>
@@ -494,22 +497,22 @@ const FriendsPage = () => {
 
       {/* Chat list panel */}
       <div
-        className={`${listPanelClass} flex-col w-full md:w-80 lg:w-96 border-r border-base-300 shrink-0 min-h-0`}
+        className={`${listPanelClass} flex-col w-full md:w-80 lg:w-96 border-e border-base-300 shrink-0 min-h-0`}
       >
         <div className="p-3 border-b border-base-300 flex items-center justify-between gap-2 shrink-0">
-          <h2 className="text-xl font-bold">Chats</h2>
+          <h2 className="text-xl font-bold">{t("Chats")}</h2>
           <div className="flex items-center gap-1">
             <button
               className="btn btn-ghost btn-sm btn-circle hidden md:flex"
               onClick={() => setListOpen(false)}
-              title="Close list"
+              title={t("Close list")}
             >
               <PanelLeftCloseIcon className="size-5" />
             </button>
             <button
               className="btn btn-primary btn-sm btn-circle"
               onClick={() => setShowGroupModal(true)}
-              title="Create group"
+              title={t("Create group")}
             >
               <PlusIcon className="size-4" />
             </button>
@@ -521,7 +524,7 @@ const FriendsPage = () => {
             <SearchIcon className="size-4 opacity-50" />
             <input
               type="text"
-              placeholder={category === "groups" ? "Search groups..." : "Search chats..."}
+              placeholder={category === "groups" ? t("Search groups...") : t("Search chats...")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="grow bg-transparent focus:outline-none"
@@ -541,7 +544,7 @@ const FriendsPage = () => {
               onClick={() => setCategory("chats")}
             >
               <MessageCircleIcon className="size-3.5" />
-              Chats
+              {t("Chats")}
               {chatsUnread > 0 && (
                 <span className="badge badge-xs badge-error text-white rounded-full">
                   {chatsUnread}
@@ -555,7 +558,7 @@ const FriendsPage = () => {
               onClick={() => setCategory("groups")}
             >
               <UsersIcon className="size-3.5" />
-              Groups
+              {t("Groups")}
               {groupsUnread > 0 && (
                 <span className="badge badge-xs badge-error text-white rounded-full">
                   {groupsUnread}
@@ -567,11 +570,11 @@ const FriendsPage = () => {
                 unreadOnly ? "btn-warning" : "btn-ghost"
               }`}
               onClick={() => setUnreadOnly((v) => !v)}
-              title="Show unread messages only"
+              title={t("Show unread messages only")}
             >
               <MessageSquareDotIcon className="size-4" />
               {totalUnread > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-error text-white text-[10px] leading-4 font-bold badge-pop z-10">
+                <span className="absolute -top-1.5 -end-1.5 min-w-4 h-4 px-1 rounded-full bg-error text-white text-[10px] leading-4 font-bold badge-pop z-10">
                   {totalUnread > 99 ? "99+" : totalUnread}
                 </span>
               )}
@@ -583,21 +586,21 @@ const FriendsPage = () => {
           {friends.length === 0 && chats.length === 0 ? (
             <div className="p-8 text-center opacity-60">
               <MessageCircleIcon className="size-12 mx-auto mb-3" />
-              <p>No friends yet</p>
-              <p className="text-sm mt-1">Add friends from the Home page to start chatting</p>
+              <p>{t("No friends yet")}</p>
+              <p className="text-sm mt-1">{t("Add friends from the Home page to start chatting")}</p>
             </div>
           ) : filteredChats.length === 0 ? (
             <div className="p-8 text-center opacity-60">
               {unreadOnly ? (
-                <p>No unread messages</p>
+                <p>{t("No unread messages")}</p>
               ) : category === "groups" ? (
                 <div>
                   <UsersIcon className="size-10 mx-auto mb-2 opacity-50" />
-                  <p>No groups yet</p>
-                  <p className="text-sm mt-1">Press + to create your first group</p>
+                  <p>{t("No groups yet")}</p>
+                  <p className="text-sm mt-1">{t("Press + to create your first group")}</p>
                 </div>
               ) : (
-                <p>No chats found</p>
+                <p>{t("No chats found")}</p>
               )}
             </div>
           ) : (
@@ -613,7 +616,7 @@ const FriendsPage = () => {
         }`}
       >
         {selectedChat && (
-          <div className="md:hidden border-b border-base-300 flex items-center gap-2 p-2 pr-28 bg-base-100 shrink-0">
+          <div className="md:hidden border-b border-base-300 flex items-center gap-2 p-2 pe-28 bg-base-100 shrink-0">
             <button className="btn btn-ghost btn-sm btn-circle" onClick={backToList}>
               <ChevronLeftIcon className="size-5" />
             </button>
@@ -634,7 +637,7 @@ const FriendsPage = () => {
           <div className="flex items-center justify-center h-full text-center p-8">
             <div>
               <MessageCircleIcon className="size-16 mx-auto mb-4 opacity-30" />
-              <p className="text-xl opacity-60">Select a chat to start messaging</p>
+              <p className="text-xl opacity-60">{t("Select a chat to start messaging")}</p>
             </div>
           </div>
         ) : !channel || !chatClient ? (
@@ -643,12 +646,12 @@ const FriendsPage = () => {
           </div>
         ) : (
           <>
-            <div className="absolute top-0 right-14 p-3 z-20 flex items-center gap-2">
+            <div className="absolute top-0 end-14 p-3 z-20 flex items-center gap-2">
               {selectedChat.isGroup ? (
                 <button
                   className="btn btn-sm btn-circle"
                   onClick={() => setShowGroupInfo(true)}
-                  title="Group info"
+                  title={t("Group info")}
                 >
                   <Settings2Icon className="size-4" />
                 </button>
@@ -656,7 +659,7 @@ const FriendsPage = () => {
                 <button
                   className="btn btn-sm btn-circle btn-error"
                   onClick={() => setDeleteChatTarget(selectedChat)}
-                  title="Clear chat"
+                  title={t("Clear chat")}
                 >
                   <Trash2Icon className="size-4" />
                 </button>
@@ -664,7 +667,7 @@ const FriendsPage = () => {
             </div>
 
             <div className="flex-1 min-h-0 chat-fit">
-              <Chat client={chatClient}>
+              <Chat client={chatClient} i18nInstance={getStreamI18n(t.lang)}>
                 <EncryptedChannel channel={channel}>
                   <div className="h-full relative">
                     <CallButton handleVideoCall={handleVideoCall} />
@@ -688,15 +691,15 @@ const FriendsPage = () => {
                       {inputLocked && (
                         <div className="flex items-center justify-center gap-2 px-4 py-2 text-xs bg-warning/15 text-warning border-t border-warning/30">
                           <LockIcon className="size-3.5" />
-                          Only admins can send messages in this group
+                          {t("Only admins can send messages in this group")}
                         </div>
                       )}
                       <ReadStatusBar />
                       {keyIssue && (
                         <div className="flex flex-wrap items-center justify-center gap-2 border-t border-warning/30 bg-warning/15 px-4 py-2 text-xs text-warning">
-                          <span>Encrypted chat key is not ready — sending is disabled.</span>
+                          <span>{t("Encrypted chat key is not ready — sending is disabled.")}</span>
                           <button type="button" className="btn btn-warning btn-xs" onClick={retryEncryptionKeys}>
-                            Retry
+                            {t("Retry")}
                           </button>
                         </div>
                       )}
@@ -747,7 +750,7 @@ const FriendsPage = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold">Create group chat</h3>
+              <h3 className="text-lg font-bold">{t("Create group chat")}</h3>
               <button
                 className="btn btn-ghost btn-sm btn-circle"
                 onClick={() => setShowGroupModal(false)}
@@ -758,19 +761,19 @@ const FriendsPage = () => {
 
             <input
               type="text"
-              placeholder="Group name"
+              placeholder={t("Group name")}
               value={groupName}
               onChange={(e) => setGroupName(e.target.value)}
               className="input input-bordered w-full mb-4"
             />
 
             <p className="text-sm font-semibold mb-2">
-              Add friends ({groupMemberIds.length} selected)
+              {t("Add friends ({count} selected)", { count: groupMemberIds.length })}
             </p>
             <div className="space-y-1 overflow-y-auto no-scrollbar flex-1 min-h-0 border rounded-lg p-2">
               {friends.length === 0 ? (
                 <p className="text-sm opacity-60 text-center py-4">
-                  Add friends first to create groups
+                  {t("Add friends first to create groups")}
                 </p>
               ) : (
                 friends.map((f) => (
@@ -803,7 +806,7 @@ const FriendsPage = () => {
               onClick={handleCreateGroup}
               disabled={creatingGroup || !groupName.trim() || groupMemberIds.length === 0}
             >
-              {creatingGroup ? "Creating..." : "Create group"}
+              {creatingGroup ? t("Creating...") : t("Create group")}
             </button>
           </div>
         </div>

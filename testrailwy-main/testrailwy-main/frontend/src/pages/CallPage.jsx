@@ -28,6 +28,7 @@ import {
   attachCallKeyToWorker,
 } from "../lib/crypto/media";
 import { isIdentityUnlocked } from "../lib/crypto/vault";
+import { useT, tNow } from "../i18n";
 
 const STREAM_API_KEY = import.meta.env.VITE_STREAM_API_KEY;
 
@@ -81,6 +82,7 @@ const secureCallKey = async (authUser, streamToken, callId) => {
 
 const CallPage = () => {
   const { id: callId } = useParams();
+  const t = useT();
   const [client, setClient] = useState(null);
   const [call, setCall] = useState(null);
   const [isConnecting, setIsConnecting] = useState(true);
@@ -150,7 +152,7 @@ const CallPage = () => {
         console.error("Error joining call:", error);
         if (!cancelled) {
           setFailed(true);
-          toast.error("Could not join the call. Please try again.");
+          toast.error(tNow("Could not join the call. Please try again."));
         }
       } finally {
         if (!cancelled) setIsConnecting(false);
@@ -176,8 +178,8 @@ const CallPage = () => {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
         <VideoIcon className="size-12 opacity-30" />
-        <p className="text-lg font-semibold">Could not initialize the call</p>
-        <p className="text-sm opacity-60">Please refresh the page or try again later.</p>
+        <p className="text-lg font-semibold">{t("Could not initialize the call")}</p>
+        <p className="text-sm opacity-60">{t("Please refresh the page or try again later.")}</p>
       </div>
     );
   }
@@ -197,6 +199,7 @@ const CallContent = ({ callId }) => {
   const { useCallCallingState } = useCallStateHooks();
   const callingState = useCallCallingState();
   const navigate = useNavigate();
+  const t = useT();
 
   useEffect(() => {
     if (callingState === CallingState.LEFT) navigate("/");
@@ -205,9 +208,9 @@ const CallContent = ({ callId }) => {
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      toast.success("Call link copied");
+      toast.success(t("Call link copied"));
     } catch {
-      toast.error("Could not copy the link");
+      toast.error(t("Could not copy the link"));
     }
   };
 
@@ -217,14 +220,14 @@ const CallContent = ({ callId }) => {
         <div className="absolute top-0 inset-x-0 z-10 flex items-center justify-between gap-2 p-4 pointer-events-none">
           <div className="flex items-center gap-2 text-white/90 pointer-events-auto">
             <VideoIcon className="size-5" />
-            <span className="font-semibold">Video call</span>
+            <span className="font-semibold">{t("Video call")}</span>
           </div>
           <button
             onClick={copyLink}
             className="btn btn-sm gap-1 bg-white/10 text-white border border-white/20 hover:bg-white/20 pointer-events-auto"
           >
             <CopyIcon className="size-4" />
-            Copy link
+            {t("Copy link")}
           </button>
         </div>
         <div className="flex-1 min-h-0 pt-16">

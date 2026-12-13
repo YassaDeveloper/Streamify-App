@@ -10,6 +10,7 @@ import {
 } from "../lib/api";
 import AvatarImage from "./AvatarImage";
 import { generateAvatar } from "../lib/utils";
+import { useT } from "../i18n";
 import {
   CrownIcon,
   ImagePlusIcon,
@@ -43,6 +44,7 @@ const GroupInfoModal = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [, setVersion] = useState(0);
   const imageInputRef = useRef(null);
+  const t = useT();
 
   useEffect(() => {
     if (open && channel) {
@@ -82,10 +84,10 @@ const GroupInfoModal = ({
     setBusy(true);
     try {
       await fn();
-      if (successMessage) toast.success(successMessage);
+      if (successMessage) toast.success(t(successMessage));
       await refresh();
     } catch (error) {
-      toast.error(error.response?.data?.message || error.message || "Action failed");
+      toast.error(t(error.response?.data?.message || error.message || "Action failed"));
     } finally {
       setBusy(false);
     }
@@ -93,7 +95,7 @@ const GroupInfoModal = ({
 
   const handleRename = () => {
     if (!name.trim()) {
-      toast.error("Group name cannot be empty");
+      toast.error(t("Group name cannot be empty"));
       return;
     }
     run(() => updateGroup(channel.id, { name: name.trim() }), "Group renamed");
@@ -118,17 +120,17 @@ const GroupInfoModal = ({
     e.target.value = "";
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      toast.error("Please select an image file");
+      toast.error(t("Please select an image file"));
       return;
     }
 
     setUploading(true);
     try {
       await uploadGroupImage(channel.id, file);
-      toast.success("Group photo updated");
+      toast.success(t("Group photo updated"));
       await refresh();
     } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to upload group photo");
+      toast.error(t(error.response?.data?.message || "Failed to upload group photo"));
     } finally {
       setUploading(false);
     }
@@ -162,12 +164,12 @@ const GroupInfoModal = ({
     setBusy(true);
     deleteGroup(channel.id)
       .then(() => {
-        toast.success("Group deleted");
+        toast.success(t("Group deleted"));
         onClose?.();
         onDeleted?.();
       })
       .catch((error) => {
-        toast.error(error.response?.data?.message || "Failed to delete group");
+        toast.error(t(error.response?.data?.message || "Failed to delete group"));
       })
       .finally(() => setBusy(false));
   };
@@ -188,7 +190,7 @@ const GroupInfoModal = ({
         <div className="flex items-center justify-between p-4 border-b border-base-300 shrink-0">
           <h3 className="text-lg font-bold flex items-center gap-2">
             <UsersIcon className="size-5 text-primary" />
-            Group info
+            {t("Group info")}
           </h3>
           <button className="btn btn-ghost btn-sm btn-circle" onClick={onClose}>
             <XIcon className="size-5" />
@@ -201,8 +203,8 @@ const GroupInfoModal = ({
               <div className="w-24 h-24 rounded-2xl overflow-hidden ring-2 ring-base-300">
                 <AvatarImage
                   src={groupImage}
-                  alt={data.name || "Group"}
-                  name={data.name || "Group"}
+                  alt={data.name || t("Group")}
+                  name={data.name || t("Group")}
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -220,7 +222,7 @@ const GroupInfoModal = ({
                   ) : (
                     <ImagePlusIcon className="size-3.5" />
                   )}
-                  {data.image ? "Change photo" : "Add photo"}
+                  {data.image ? t("Change photo") : t("Add photo")}
                 </button>
                 {data.image && (
                   <button
@@ -230,7 +232,7 @@ const GroupInfoModal = ({
                     disabled={busy || uploading}
                   >
                     <Trash2Icon className="size-3.5" />
-                    Remove
+                    {t("Remove")}
                   </button>
                 )}
                 <input
@@ -246,7 +248,7 @@ const GroupInfoModal = ({
 
           <div>
             <label className="label py-1">
-              <span className="label-text text-xs font-semibold uppercase opacity-60">Group name</span>
+              <span className="label-text text-xs font-semibold uppercase opacity-60">{t("Group name")}</span>
             </label>
             <div className="flex gap-2">
               <input
@@ -263,7 +265,7 @@ const GroupInfoModal = ({
                   disabled={busy || !name.trim() || name.trim() === data.name}
                 >
                   <SaveIcon className="size-4" />
-                  Save
+                  {t("Save")}
                 </button>
               )}
             </div>
@@ -272,7 +274,7 @@ const GroupInfoModal = ({
           <div>
             <label className="label py-1">
               <span className="label-text text-xs font-semibold uppercase opacity-60">
-                Group description
+                {t("Group description")}
               </span>
             </label>
             {isAdmin ? (
@@ -281,7 +283,7 @@ const GroupInfoModal = ({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   maxLength={500}
-                  placeholder="What is this group about?"
+                  placeholder={t("What is this group about?")}
                   disabled={busy || uploading}
                   className="textarea textarea-bordered textarea-sm w-full h-20"
                 />
@@ -297,13 +299,13 @@ const GroupInfoModal = ({
                     }
                   >
                     <SaveIcon className="size-3.5" />
-                    Save description
+                    {t("Save description")}
                   </button>
                 </div>
               </>
             ) : (
               <p className="text-sm opacity-70 whitespace-pre-wrap break-words">
-                {data.description || "No description yet"}
+                {data.description || t("No description yet")}
               </p>
             )}
           </div>
@@ -317,9 +319,9 @@ const GroupInfoModal = ({
                   <UnlockIcon className="size-5 text-success" />
                 )}
                 <div>
-                  <p className="font-medium text-sm">Only admins can send messages</p>
+                  <p className="font-medium text-sm">{t("Only admins can send messages")}</p>
                   <p className="text-xs opacity-60">
-                    {muted ? "Members are muted" : "All members can chat"}
+                    {muted ? t("Members are muted") : t("All members can chat")}
                   </p>
                 </div>
               </div>
@@ -336,10 +338,10 @@ const GroupInfoModal = ({
           <div>
             <div className="flex items-center justify-between mb-2">
               <p className="text-sm font-semibold">
-                Members ({members.length})
+                {t("Members")} ({members.length})
               </p>
               <span className="text-xs opacity-60">
-                {isOwner ? "You are the owner" : isAdmin ? "You are an admin" : "Member"}
+                {isOwner ? t("You are the owner") : isAdmin ? t("You are an admin") : t("Member")}
               </span>
             </div>
             <div className="space-y-1">
@@ -368,22 +370,22 @@ const GroupInfoModal = ({
                       <p className="text-sm font-medium truncate">
                         {user.name || uid}
                         {uid === authUser?._id && (
-                          <span className="text-xs opacity-60"> (you)</span>
+                          <span className="text-xs opacity-60"> ({t("you")})</span>
                         )}
                       </p>
                       <div className="flex items-center gap-1">
                         {isMemberOwner && (
                           <span className="badge badge-primary badge-xs gap-1">
-                            <CrownIcon className="size-3" /> Owner
+                            <CrownIcon className="size-3" /> {t("Owner")}
                           </span>
                         )}
                         {!isMemberOwner && isMemberAdmin && (
                           <span className="badge badge-secondary badge-xs gap-1">
-                            <ShieldCheckIcon className="size-3" /> Admin
+                            <ShieldCheckIcon className="size-3" /> {t("Admin")}
                           </span>
                         )}
                         {!isMemberOwner && !isMemberAdmin && (
-                          <span className="text-[11px] opacity-50">Member</span>
+                          <span className="text-[11px] opacity-50">{t("Member")}</span>
                         )}
                       </div>
                     </div>
@@ -395,7 +397,7 @@ const GroupInfoModal = ({
                             className="btn btn-ghost btn-xs gap-1"
                             onClick={() => handleDemote(uid)}
                             disabled={busy}
-                            title="Remove admin role"
+                            title={t("Remove admin role")}
                           >
                             <ShieldOffIcon className="size-4" />
                           </button>
@@ -404,7 +406,7 @@ const GroupInfoModal = ({
                             className="btn btn-ghost btn-xs gap-1"
                             onClick={() => handlePromote(uid)}
                             disabled={busy}
-                            title="Make admin"
+                            title={t("Make admin")}
                           >
                             <ShieldCheckIcon className="size-4" />
                           </button>
@@ -417,7 +419,7 @@ const GroupInfoModal = ({
                         className="btn btn-ghost btn-xs text-error"
                         onClick={() => handleRemove(uid)}
                         disabled={busy}
-                        title="Remove from group"
+                        title={t("Remove from group")}
                       >
                         <UserMinusIcon className="size-4" />
                       </button>
@@ -431,11 +433,11 @@ const GroupInfoModal = ({
           {isAdmin && (
             <div>
               <p className="text-sm font-semibold mb-2 flex items-center gap-1">
-                <PlusIcon className="size-4" /> Add friends to group
+                <PlusIcon className="size-4" /> {t("Add friends to group")}
               </p>
               {candidates.length === 0 ? (
                 <p className="text-xs opacity-60">
-                  All your friends are already in this group.
+                  {t("All your friends are already in this group.")}
                 </p>
               ) : (
                 <div className="space-y-1 max-h-40 overflow-y-auto no-scrollbar border border-base-300 rounded-lg p-2">
@@ -469,7 +471,7 @@ const GroupInfoModal = ({
                 disabled={busy || addIds.length === 0}
               >
                 {busy ? <LoaderIcon className="size-4 animate-spin" /> : <PlusIcon className="size-4" />}
-                Add selected ({addIds.length})
+                {t("Add selected")} ({addIds.length})
               </button>
             </div>
           )}
@@ -478,10 +480,9 @@ const GroupInfoModal = ({
             <div className="border-t border-base-300 pt-4">
               {confirmDelete ? (
                 <div className="rounded-xl border border-error/40 bg-error/10 p-3">
-                  <p className="text-sm font-semibold mb-1">Delete this group?</p>
+                  <p className="text-sm font-semibold mb-1">{t("Delete this group?")}</p>
                   <p className="text-xs opacity-70 mb-3">
-                    This deletes the group and all its messages for every member. This cannot
-                    be undone.
+                    {t("This deletes the group and all its messages for every member. This cannot be undone.")}
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -489,14 +490,14 @@ const GroupInfoModal = ({
                       onClick={() => setConfirmDelete(false)}
                       disabled={busy}
                     >
-                      Cancel
+                      {t("Cancel")}
                     </button>
                     <button
                       className="btn btn-error btn-sm flex-1"
                       onClick={handleDelete}
                       disabled={busy}
                     >
-                      {busy ? "Deleting..." : "Delete group"}
+                      {busy ? t("Deleting...") : t("Delete group")}
                     </button>
                   </div>
                 </div>
@@ -507,7 +508,7 @@ const GroupInfoModal = ({
                   disabled={busy}
                 >
                   <Trash2Icon className="size-4" />
-                  Delete group
+                  {t("Delete group")}
                 </button>
               )}
             </div>

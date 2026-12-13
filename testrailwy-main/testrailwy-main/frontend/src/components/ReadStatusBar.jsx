@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useChannelStateContext } from "stream-chat-react";
 import { CheckCheckIcon } from "lucide-react";
+import { useT } from "../i18n";
 
 const ReadStatusBar = () => {
+  const t = useT();
   const { channel } = useChannelStateContext();
   const [seen, setSeen] = useState(false);
 
@@ -42,7 +44,7 @@ const ReadStatusBar = () => {
   return (
     <div className="flex justify-end items-center gap-1 px-4 pb-1 text-xs opacity-80 check-pop">
       <CheckCheckIcon className="size-4 text-sky-500 check-pulse" />
-      Seen
+      {t("Seen")}
     </div>
   );
 };

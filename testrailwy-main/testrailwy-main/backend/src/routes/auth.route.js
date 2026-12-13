@@ -1,5 +1,5 @@
 import express from "express";
-import { login, logout, onboard, signup, updateProfile } from "../controllers/auth.controller.js";
+import { login, logout, onboard, signup, updateNotificationPrefs, updateProfile } from "../controllers/auth.controller.js";
 import { protectRoute } from "../middleware/auth.middleware.js";
 import { upload, saveEncryptedUpload } from "../lib/upload.js";
 
@@ -17,6 +17,7 @@ router.get("/me", protectRoute, (req, res) => {
 });
 
 router.put("/profile", protectRoute, updateProfile);
+router.put("/notification-prefs", protectRoute, updateNotificationPrefs);
 
 router.post("/upload-profile-pic", protectRoute, (req, res) => {
   upload.single("profilePic")(req, res, (err) => {

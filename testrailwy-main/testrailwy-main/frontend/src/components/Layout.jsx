@@ -4,6 +4,7 @@ import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
 import MobileNav from "./MobileNav";
 import OfflineBanner from "./OfflineBanner";
+import NotificationManager from "./NotificationManager";
 
 const Layout = ({ children, showSidebar = false }) => {
   const location = useLocation();
@@ -29,6 +30,7 @@ const Layout = ({ children, showSidebar = false }) => {
   return (
     <div className="h-screen overflow-hidden">
       <OfflineBanner />
+      <NotificationManager />
       <div className="flex h-full">
         {showSidebar && sidebarOpen && <Sidebar onCollapse={() => setSidebarOpen(false)} />}
 
