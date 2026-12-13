@@ -1,14 +1,16 @@
 import { PaletteIcon } from "lucide-react";
 import { useThemeStore } from "../store/useThemeStore";
 import { THEMES } from "../constants";
+import { useT } from "../i18n";
 
 const ThemeSelector = () => {
   const { theme, setTheme } = useThemeStore();
+  const t = useT();
 
   return (
     <div className="dropdown dropdown-end">
       {/* DROPDOWN TRIGGER */}
-      <button tabIndex={0} className="btn btn-ghost btn-circle">
+      <button tabIndex={0} className="btn btn-ghost btn-circle" title={t("Theme")} aria-label={t("Theme")}>
         <PaletteIcon className="size-5" />
       </button>
 
@@ -34,7 +36,7 @@ const ThemeSelector = () => {
               <PaletteIcon className="size-4" />
               <span className="text-sm font-medium">{themeOption.label}</span>
               {/* THEME PREVIEW COLORS */}
-              <div className="ml-auto flex gap-1">
+              <div className="ms-auto flex gap-1">
                 {themeOption.colors.map((color, i) => (
                   <span
                     key={i}

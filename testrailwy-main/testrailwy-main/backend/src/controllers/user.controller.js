@@ -2,6 +2,7 @@ import User from "../models/User.js";
 import FriendRequest from "../models/FriendRequest.js";
 import { createStreamGroup, getStreamGroupChannel, streamClient } from "../lib/stream.js";
 import { saveEncryptedUpload } from "../lib/upload.js";
+import { emailFriendRequest } from "../lib/emailAlerts.js";
 
 export async function getRecommendedUsers(req, res) {
   try {
@@ -94,6 +95,9 @@ export async function sendFriendRequest(req, res) {
     });
 
     res.status(201).json(friendRequest);
+
+    // fire-and-forget email alert to the recipient (never blocks/breaks the request)
+    emailFriendRequest(recipient, req.user.fullName);
   } catch (error) {
     console.error("Error in sendFriendRequest controller", error.message);
     res.status(500).json({ message: "Internal Server Error" });

@@ -75,6 +75,15 @@ const userSchema = new mongoose.Schema(
       // Excluded from every query unless explicitly selected (crypto routes).
       select: false,
     },
+    /** Email alerts for unread messages / friend requests (user can opt out). */
+    emailNotifications: {
+      type: Boolean,
+      default: true,
+    },
+    lastUnreadEmailAt: {
+      type: Date,
+      default: null,
+    },
     isOnboarded: {
       type: Boolean,
       default: false,

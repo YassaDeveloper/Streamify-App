@@ -3,8 +3,11 @@ import { EyeIcon, EyeOffIcon, ShipWheelIcon } from "lucide-react";
 import { Link } from "react-router";
 
 import useSignUp from "../hooks/useSignUp";
+import LanguageSwitcher from "../components/LanguageSwitcher";
+import { useT } from "../i18n";
 
 const SignUpPage = () => {
+  const t = useT();
   const [signupData, setSignupData] = useState({
     fullName: "",
     email: "",
@@ -36,6 +39,9 @@ const SignUpPage = () => {
       className="h-screen flex items-center justify-center p-4 sm:p-6 md:p-8"
       data-theme="forest"
     >
+      <div className="fixed top-3 end-3 z-50">
+        <LanguageSwitcher />
+      </div>
       <div className="border border-primary/25 flex flex-col lg:flex-row w-full max-w-5xl mx-auto bg-base-100 rounded-xl shadow-lg overflow-hidden">
         {/* SIGNUP FORM - LEFT SIDE */}
         <div className="w-full lg:w-1/2 p-4 sm:p-8 flex flex-col">
@@ -50,7 +56,7 @@ const SignUpPage = () => {
           {/* ERROR MESSAGE IF ANY */}
           {error && (
             <div className="alert alert-error mb-4">
-              <span>{error?.response?.data?.message || error?.message || "Something went wrong"}</span>
+              <span>{t(error?.response?.data?.message || error?.message || "Something went wrong")}</span>
             </div>
           )}
 
@@ -58,9 +64,9 @@ const SignUpPage = () => {
             <form onSubmit={handleSignup}>
               <div className="space-y-4">
                 <div>
-                  <h2 className="text-xl font-semibold">Create an Account</h2>
+                  <h2 className="text-xl font-semibold">{t("Create an Account")}</h2>
                   <p className="text-sm opacity-70">
-                    Join Streamify and start your language learning adventure!
+                    {t("Join Streamify and start your language learning adventure!")}
                   </p>
                 </div>
 
@@ -68,7 +74,7 @@ const SignUpPage = () => {
                   {/* FULLNAME */}
                   <div className="form-control w-full">
                     <label className="label">
-                      <span className="label-text">Full Name</span>
+                      <span className="label-text">{t("Full Name")}</span>
                     </label>
                     <input
                       type="text"
@@ -82,7 +88,7 @@ const SignUpPage = () => {
                   {/* EMAIL */}
                   <div className="form-control w-full">
                     <label className="label">
-                      <span className="label-text">Email</span>
+                      <span className="label-text">{t("Email")}</span>
                     </label>
                     <input
                       type="email"
@@ -96,13 +102,13 @@ const SignUpPage = () => {
                   {/* PASSWORD */}
                   <div className="form-control w-full">
                     <label className="label">
-                      <span className="label-text">Password</span>
+                      <span className="label-text">{t("Password")}</span>
                     </label>
                     <div className="relative">
                       <input
                         type={showPassword ? "text" : "password"}
                         placeholder="********"
-                        className="input input-bordered w-full pr-12"
+                        className="input input-bordered w-full pe-12"
                         value={signupData.password}
                         onChange={(e) => setSignupData({ ...signupData, password: e.target.value })}
                         required
@@ -110,9 +116,9 @@ const SignUpPage = () => {
                       <button
                         type="button"
                         onClick={() => setShowPassword((v) => !v)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 opacity-60 hover:opacity-100 transition-opacity"
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        title={showPassword ? "Hide password" : "Show password"}
+                        className="absolute end-3 top-1/2 -translate-y-1/2 opacity-60 hover:opacity-100 transition-opacity"
+                        aria-label={showPassword ? t("Hide password") : t("Show password")}
+                        title={showPassword ? t("Hide password") : t("Show password")}
                       >
                         {showPassword ? (
                           <EyeOffIcon className="size-5" />
@@ -122,7 +128,7 @@ const SignUpPage = () => {
                       </button>
                     </div>
                     <p className="text-xs opacity-70 mt-1">
-                      Password must be at least 6 characters and include a letter and a number
+                      {t("Password must be at least 6 characters and include a letter and a number")}
                     </p>
                   </div>
 
@@ -130,9 +136,9 @@ const SignUpPage = () => {
                     <label className="label cursor-pointer justify-start gap-2">
                       <input type="checkbox" className="checkbox checkbox-sm" required />
                       <span className="text-xs leading-tight">
-                        I agree to the{" "}
-                        <span className="text-primary hover:underline">terms of service</span> and{" "}
-                        <span className="text-primary hover:underline">privacy policy</span>
+                        {t("I agree to the")}{" "}
+                        <span className="text-primary hover:underline">{t("terms of service")}</span> {t("and")}{" "}
+                        <span className="text-primary hover:underline">{t("privacy policy")}</span>
                       </span>
                     </label>
                   </div>
@@ -142,18 +148,18 @@ const SignUpPage = () => {
                   {isPending ? (
                     <>
                       <span className="loading loading-spinner loading-xs"></span>
-                      Loading...
+                      {t("Loading...")}
                     </>
                   ) : (
-                    "Create Account"
+                    t("Create Account")
                   )}
                 </button>
 
                 <div className="text-center mt-4">
                   <p className="text-sm">
-                    Already have an account?{" "}
+                    {t("Already have an account?")}{" "}
                     <Link to="/login" className="text-primary hover:underline">
-                      Sign in
+                      {t("Sign in")}
                     </Link>
                   </p>
                 </div>
@@ -167,13 +173,13 @@ const SignUpPage = () => {
           <div className="max-w-md p-8">
             {/* Illustration */}
             <div className="relative aspect-square max-w-sm mx-auto">
-              <img src="/i.png" alt="Language connection illustration" className="w-full h-full" />
+              <img src="/i.png" alt={t("Language connection illustration")} className="w-full h-full" />
             </div>
 
             <div className="text-center space-y-3 mt-6">
-              <h2 className="text-xl font-semibold">Connect with language partners worldwide</h2>
+              <h2 className="text-xl font-semibold">{t("Connect with language partners worldwide")}</h2>
               <p className="opacity-70">
-                Practice conversations, make friends, and improve your language skills together
+                {t("Practice conversations, make friends, and improve your language skills together")}
               </p>
             </div>
           </div>

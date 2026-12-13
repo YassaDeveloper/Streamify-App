@@ -33,6 +33,7 @@ import { loadMasterKey, loadJwtKeyPair, loadTlsBundle, tlsCertFingerprint } from
 import { securityHeaders, apiNoCache, makeRequestTimeout } from "./middleware/security.js";
 import { createRateLimiter } from "./middleware/rateLimiter.js";
 import { audit } from "./lib/audit.js";
+import { streamWebhook } from "./lib/emailAlerts.js";
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -65,6 +66,10 @@ app.use(
     maxAge: 600,
   })
 );
+
+/* Stream webhook (needs the RAW body for its HMAC signature, so it is mounted
+   before express.json and verified itself — unsigned requests get 401). */
+app.post("/api/webhooks/stream", express.raw({ type: "*/*", limit: "1mb" }), streamWebhook);
 
 /* ------------------------------ body + cookies ------------------------------ */
 app.use(express.json({ limit: "256kb" })); // tight body cap → anti-DoS

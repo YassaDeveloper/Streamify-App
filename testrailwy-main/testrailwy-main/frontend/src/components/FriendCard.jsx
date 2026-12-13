@@ -1,7 +1,9 @@
 import { Link } from "react-router";
 import { LANGUAGE_TO_FLAG } from "../constants";
+import { useT } from "../i18n";
 
 const FriendCard = ({ friend }) => {
+  const t = useT();
   return (
     <div className="card bg-base-200 hover:shadow-md transition-shadow">
       <div className="card-body p-4">
@@ -16,16 +18,16 @@ const FriendCard = ({ friend }) => {
         <div className="flex flex-wrap gap-1.5 mb-3">
           <span className="badge badge-secondary text-xs">
             {getLanguageFlag(friend.nativeLanguage)}
-            Native: {friend.nativeLanguage}
+            {t("Native:")} {friend.nativeLanguage}
           </span>
           <span className="badge badge-outline text-xs">
             {getLanguageFlag(friend.learningLanguage)}
-            Learning: {friend.learningLanguage}
+            {t("Learning:")} {friend.learningLanguage}
           </span>
         </div>
 
         <Link to={`/chat/${friend._id}`} className="btn btn-outline w-full">
-          Message
+          {t("Message")}
         </Link>
       </div>
     </div>

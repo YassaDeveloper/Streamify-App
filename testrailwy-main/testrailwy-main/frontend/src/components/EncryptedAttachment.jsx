@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Attachment as DefaultAttachment } from "stream-chat-react";
+import { useT } from "../i18n";
 import {
   AlertTriangleIcon,
   DownloadIcon,
@@ -30,6 +31,7 @@ const formatBytes = (bytes) => {
 const isImageType = (mime) => /^image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)$/i.test(mime || "");
 
 const EncryptedAttachmentItem = ({ attachment }) => {
+  const t = useT();
   const meta = attachment.__sm1;
   const [blobUrl, setBlobUrl] = useState(() => (meta?.u ? peekDecrypted(meta.u) : null));
   const [phase, setPhase] = useState(blobUrl ? "ready" : "idle");
@@ -80,7 +82,7 @@ const EncryptedAttachmentItem = ({ attachment }) => {
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
-  const name = meta?.n || "Encrypted file";
+  const name = meta?.n || t("Encrypted file");
 
   if (image) {
     return (
@@ -90,14 +92,14 @@ const EncryptedAttachmentItem = ({ attachment }) => {
             type="button"
             onClick={() => openAttachment(false)}
             className="block w-full cursor-zoom-in"
-            title={`Open ${name}`}
+            title={t("Open {name}", { name })}
           >
             <img
               src={blobUrl}
               alt={name}
               className="max-h-80 w-full object-contain"
               onError={() => {
-                setError("The decrypted image could not be displayed.");
+                setError(t("The decrypted image could not be displayed."));
                 setPhase("error");
               }}
             />
@@ -105,15 +107,15 @@ const EncryptedAttachmentItem = ({ attachment }) => {
         ) : phase === "error" ? (
           <div className="flex flex-col items-center gap-2 p-4 text-sm text-error">
             <AlertTriangleIcon className="size-6" />
-            <span>{error || "Could not decrypt this image."}</span>
+            <span>{error || t("Could not decrypt this image.")}</span>
             <button type="button" className="btn btn-xs gap-1" onClick={decrypt}>
-              <RefreshCwIcon className="size-3" /> Retry
+              <RefreshCwIcon className="size-3" /> {t("Retry")}
             </button>
           </div>
         ) : (
           <div className="flex h-40 items-center justify-center gap-2 text-sm opacity-70">
             <Loader2Icon className="size-5 animate-spin" />
-            Decrypting image…
+            {t("Decrypting image…")}
           </div>
         )}
         <div className="flex items-center justify-between gap-2 border-t border-base-300 px-3 py-2 text-xs">
@@ -133,13 +135,13 @@ const EncryptedAttachmentItem = ({ attachment }) => {
         <p className="truncate text-sm font-medium" title={name}>{name}</p>
         <p className="text-xs opacity-60">{formatBytes(meta?.z)}</p>
         {phase === "error" && (
-          <p className="mt-1 text-xs text-error">{error || "Could not decrypt this file."}</p>
+          <p className="mt-1 text-xs text-error">{error || t("Could not decrypt this file.")}</p>
         )}
       </div>
       {phase === "loading" ? (
         <Loader2Icon className="size-4 shrink-0 animate-spin opacity-70" />
       ) : phase === "error" ? (
-        <button type="button" className="btn btn-ghost btn-xs" onClick={decrypt} title="Retry">
+        <button type="button" className="btn btn-ghost btn-xs" onClick={decrypt} title={t("Retry")}>
           <RefreshCwIcon className="size-4" />
         </button>
       ) : (
@@ -148,7 +150,7 @@ const EncryptedAttachmentItem = ({ attachment }) => {
             type="button"
             className="btn btn-ghost btn-xs"
             onClick={() => openAttachment(false)}
-            title="Open decrypted file"
+            title={t("Open decrypted file")}
           >
             <ExternalLinkIcon className="size-4" />
           </button>
@@ -156,7 +158,7 @@ const EncryptedAttachmentItem = ({ attachment }) => {
             type="button"
             className="btn btn-ghost btn-xs"
             onClick={() => openAttachment(true)}
-            title="Download decrypted file"
+            title={t("Download decrypted file")}
           >
             <DownloadIcon className="size-4" />
           </button>

@@ -5,8 +5,11 @@ import toast from "react-hot-toast";
 import { completeOnboarding } from "../lib/api";
 import { CameraIcon, LoaderIcon, MapPinIcon, ShipWheelIcon, ShuffleIcon } from "lucide-react";
 import { LANGUAGES } from "../constants";
+import { useT } from "../i18n";
+import LanguageSwitcher from "../components/LanguageSwitcher";
 
 const OnboardingPage = () => {
+  const t = useT();
   const { authUser } = useAuthUser();
   const queryClient = useQueryClient();
 
@@ -22,12 +25,12 @@ const OnboardingPage = () => {
   const { mutate: onboardingMutation, isPending } = useMutation({
     mutationFn: completeOnboarding,
     onSuccess: () => {
-      toast.success("Profile onboarded successfully");
+      toast.success(t("Profile onboarded successfully"));
       queryClient.invalidateQueries({ queryKey: ["authUser"] });
     },
 
     onError: (error) => {
-      toast.error(error?.response?.data?.message || error?.message || "Something went wrong");
+      toast.error(t(error?.response?.data?.message || error?.message || "Something went wrong"));
     },
   });
 
@@ -42,14 +45,17 @@ const OnboardingPage = () => {
     const randomAvatar = `https://avatar.iran.liara.run/public/${idx}.png`;
 
     setFormState({ ...formState, profilePic: randomAvatar });
-    toast.success("Random profile picture generated!");
+    toast.success(t("Random profile picture generated!"));
   };
 
   return (
     <div className="min-h-screen bg-base-100 flex items-center justify-center p-4">
+      <div className="fixed top-3 end-3 z-50">
+        <LanguageSwitcher />
+      </div>
       <div className="card bg-base-200 w-full max-w-3xl shadow-xl">
         <div className="card-body p-6 sm:p-8">
-          <h1 className="text-2xl sm:text-3xl font-bold text-center mb-6">Complete Your Profile</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-center mb-6">{t("Complete Your Profile")}</h1>
 
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* PROFILE PIC CONTAINER */}
@@ -59,7 +65,7 @@ const OnboardingPage = () => {
                 {formState.profilePic ? (
                   <img
                     src={formState.profilePic}
-                    alt="Profile Preview"
+                    alt={t("Profile Preview")}
                     className="w-full h-full object-cover"
                   />
                 ) : (
@@ -72,8 +78,8 @@ const OnboardingPage = () => {
               {/* Generate Random Avatar BTN */}
               <div className="flex items-center gap-2">
                 <button type="button" onClick={handleRandomAvatar} className="btn btn-accent">
-                  <ShuffleIcon className="size-4 mr-2" />
-                  Generate Random Avatar
+                  <ShuffleIcon className="size-4 me-2" />
+                  {t("Generate Random Avatar")}
                 </button>
               </div>
             </div>
@@ -81,7 +87,7 @@ const OnboardingPage = () => {
             {/* FULL NAME */}
             <div className="form-control">
               <label className="label">
-                <span className="label-text">Full Name</span>
+                <span className="label-text">{t("Full Name")}</span>
               </label>
               <input
                 type="text"
@@ -89,21 +95,21 @@ const OnboardingPage = () => {
                 value={formState.fullName}
                 onChange={(e) => setFormState({ ...formState, fullName: e.target.value })}
                 className="input input-bordered w-full"
-                placeholder="Your full name"
+                placeholder={t("Your full name")}
               />
             </div>
 
             {/* BIO */}
             <div className="form-control">
               <label className="label">
-                <span className="label-text">Bio</span>
+                <span className="label-text">{t("Bio")}</span>
               </label>
               <textarea
                 name="bio"
                 value={formState.bio}
                 onChange={(e) => setFormState({ ...formState, bio: e.target.value })}
                 className="textarea textarea-bordered h-24"
-                placeholder="Tell others about yourself and your language learning goals"
+                placeholder={t("Tell others about yourself and your language learning goals")}
               />
             </div>
 
@@ -112,7 +118,7 @@ const OnboardingPage = () => {
               {/* NATIVE LANGUAGE */}
               <div className="form-control">
                 <label className="label">
-                  <span className="label-text">Native Language</span>
+                  <span className="label-text">{t("Native Language")}</span>
                 </label>
                 <select
                   name="nativeLanguage"
@@ -120,7 +126,7 @@ const OnboardingPage = () => {
                   onChange={(e) => setFormState({ ...formState, nativeLanguage: e.target.value })}
                   className="select select-bordered w-full"
                 >
-                  <option value="">Select your native language</option>
+                  <option value="">{t("Select your native language")}</option>
                   {LANGUAGES.map((lang) => (
                     <option key={`native-${lang}`} value={lang.toLowerCase()}>
                       {lang}
@@ -132,7 +138,7 @@ const OnboardingPage = () => {
               {/* LEARNING LANGUAGE */}
               <div className="form-control">
                 <label className="label">
-                  <span className="label-text">Learning Language</span>
+                  <span className="label-text">{t("Learning Language")}</span>
                 </label>
                 <select
                   name="learningLanguage"
@@ -140,7 +146,7 @@ const OnboardingPage = () => {
                   onChange={(e) => setFormState({ ...formState, learningLanguage: e.target.value })}
                   className="select select-bordered w-full"
                 >
-                  <option value="">Select language you're learning</option>
+                  <option value="">{t("Select language you're learning")}</option>
                   {LANGUAGES.map((lang) => (
                     <option key={`learning-${lang}`} value={lang.toLowerCase()}>
                       {lang}
@@ -153,17 +159,17 @@ const OnboardingPage = () => {
             {/* LOCATION */}
             <div className="form-control">
               <label className="label">
-                <span className="label-text">Location</span>
+                <span className="label-text">{t("Location")}</span>
               </label>
               <div className="relative">
-                <MapPinIcon className="absolute top-1/2 transform -translate-y-1/2 left-3 size-5 text-base-content opacity-70" />
+                <MapPinIcon className="absolute top-1/2 transform -translate-y-1/2 start-3 size-5 text-base-content opacity-70" />
                 <input
                   type="text"
                   name="location"
                   value={formState.location}
                   onChange={(e) => setFormState({ ...formState, location: e.target.value })}
-                  className="input input-bordered w-full pl-10"
-                  placeholder="City, Country"
+                  className="input input-bordered w-full ps-10"
+                  placeholder={t("City, Country")}
                 />
               </div>
             </div>
@@ -173,13 +179,13 @@ const OnboardingPage = () => {
             <button className="btn btn-primary w-full" disabled={isPending} type="submit">
               {!isPending ? (
                 <>
-                  <ShipWheelIcon className="size-5 mr-2" />
-                  Complete Onboarding
+                  <ShipWheelIcon className="size-5 me-2" />
+                  {t("Complete Onboarding")}
                 </>
               ) : (
                 <>
-                  <LoaderIcon className="animate-spin size-5 mr-2" />
-                  Onboarding...
+                  <LoaderIcon className="animate-spin size-5 me-2" />
+                  {t("Onboarding...")}
                 </>
               )}
             </button>

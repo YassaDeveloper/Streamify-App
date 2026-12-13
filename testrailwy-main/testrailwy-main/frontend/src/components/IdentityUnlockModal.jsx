@@ -3,6 +3,7 @@ import { KeyRoundIcon, LogOutIcon } from "lucide-react";
 import useLogout from "../hooks/useLogout";
 import useIdentitySnapshot from "../hooks/useIdentitySnapshot";
 import { unlockIdentity } from "../lib/crypto/vault";
+import { useT } from "../i18n";
 
 /**
  * Blocks chat until the E2EE identity is available in this tab.
@@ -13,6 +14,7 @@ import { unlockIdentity } from "../lib/crypto/vault";
  */
 const IdentityUnlockModal = ({ authUser }) => {
   const snapshot = useIdentitySnapshot();
+  const t = useT();
   const { logoutMutation, isPending: loggingOut } = useLogout();
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -55,7 +57,7 @@ const IdentityUnlockModal = ({ authUser }) => {
   const submit = async (event) => {
     event.preventDefault();
     if (!password) {
-      setError("Enter your account password to unlock your encryption keys.");
+      setError(t("Enter your account password to unlock your encryption keys."));
       return;
     }
     setBusy(true);
@@ -65,11 +67,11 @@ const IdentityUnlockModal = ({ authUser }) => {
       setPassword("");
     } catch (err) {
       if (err?.message === "wrong-password") {
-        setError("That password does not open your encryption keys.");
+        setError(t("That password does not open your encryption keys."));
       } else if (err?.message === "Identity key fingerprint mismatch") {
-        setError("The restored key backup failed its integrity check. Contact support.");
+        setError(t("The restored key backup failed its integrity check. Contact support."));
       } else {
-        setError(err?.message || "Could not unlock encryption keys.");
+        setError(t(err?.message || "Could not unlock encryption keys."));
       }
     } finally {
       setBusy(false);
@@ -84,21 +86,20 @@ const IdentityUnlockModal = ({ authUser }) => {
             <KeyRoundIcon className="size-5" />
           </span>
           <div>
-            <h2 className="text-lg font-bold">Unlock encrypted chats</h2>
-            <p className="text-sm opacity-70">Your private keys are locked in this tab.</p>
+            <h2 className="text-lg font-bold">{t("Unlock encrypted chats")}</h2>
+            <p className="text-sm opacity-70">{t("Your private keys are locked in this tab.")}</p>
           </div>
         </div>
 
         <p className="mb-4 text-sm opacity-70">
-          Enter your login password to decrypt your key backup locally. The password is
-          never sent to the server.
+          {t("Enter your login password to decrypt your key backup locally. The password is never sent to the server.")}
         </p>
 
         <form onSubmit={submit} className="space-y-3">
           <input
             type="password"
             className="input input-bordered w-full"
-            placeholder="Account password"
+            placeholder={t("Account password")}
             autoComplete="current-password"
             autoFocus
             value={password}
@@ -113,7 +114,7 @@ const IdentityUnlockModal = ({ authUser }) => {
           )}
 
           <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-            {busy ? <span className="loading loading-spinner loading-sm" /> : "Unlock"}
+            {busy ? <span className="loading loading-spinner loading-sm" /> : t("Unlock")}
           </button>
         </form>
 
@@ -124,7 +125,7 @@ const IdentityUnlockModal = ({ authUser }) => {
           disabled={loggingOut || busy}
         >
           <LogOutIcon className="size-4" />
-          Log out instead
+          {t("Log out instead")}
         </button>
       </div>
     </div>

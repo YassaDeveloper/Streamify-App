@@ -1,0 +1,101 @@
+/**
+ * Minimal transactional mailer.
+ *  1. RESEND_API_KEY  → Resend HTTPS API (works on hosts that block SMTP)
+ *  2. SMTP_HOST (+ SMTP_PORT/SMTP_USER/SMTP_PASS) → nodemailer
+ *  3. neither → email alerts are skipped (logged once), nothing breaks.
+ * MAIL_FROM = sender, e.g. "Streamify <no-reply@yourdomain.com>".
+ * Emails never contain message content (chats are end-to-end encrypted).
+ */
+let warned = false;
+let smtpTransport = null;
+
+export const appUrl = () =>
+  (process.env.APP_URL ||
+    (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "") ||
+    "https://streamify-app-production.up.railway.app").replace(/\/$/, "");
+
+export const mailEnabled = () => Boolean(process.env.RESEND_API_KEY || process.env.SMTP_HOST);
+
+export async function sendMail({ to, subject, html, text }) {
+  const from = process.env.MAIL_FROM || process.env.SMTP_FROM || "Streamify <onboarding@resend.dev>";
+  try {
+    if (process.env.RESEND_API_KEY) {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ from, to: [to], subject, html, text }),
+      });
+      if (!res.ok) throw new Error(`Resend ${res.status}`);
+      return true;
+    }
+    if (process.env.SMTP_HOST) {
+      if (!smtpTransport) {
+        const nodemailer = (await import("nodemailer")).default;
+        const port = Number(process.env.SMTP_PORT || 587);
+        smtpTransport = nodemailer.createTransport({
+          host: process.env.SMTP_HOST,
+          port,
+          secure: port === 465,
+          auth: process.env.SMTP_USER
+            ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+            : undefined,
+        });
+      }
+      await smtpTransport.sendMail({ from, to, subject, html, text });
+      return true;
+    }
+    if (!warned) {
+      warned = true;
+      console.log("[mail] No RESEND_API_KEY / SMTP_HOST configured — email alerts are disabled.");
+    }
+    return false;
+  } catch (error) {
+    console.error("[mail] send failed:", error?.message || error);
+    return false;
+  }
+}
+
+const layout = (inner) => `<!doctype html><html><body style="margin:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif">
+<div style="max-width:520px;margin:24px auto;background:#fff;border-radius:14px;overflow:hidden">
+<div style="background:linear-gradient(135deg,#6366F1,#06B6D4);padding:18px 24px;color:#fff;font-size:20px;font-weight:bold">Streamify</div>
+<div style="padding:24px;color:#111827;line-height:1.7">${inner}</div>
+<div style="padding:14px 24px;background:#f9fafb;color:#6b7280;font-size:12px">
+You can turn these emails off in Settings → Notifications.<br/>
+يمكنك إيقاف هذه الرسائل من الإعدادات ← الإشعارات.</div></div></body></html>`;
+
+const button = (href, ar, en) =>
+  `<p><a href="${href}" style="display:inline-block;background:#6366F1;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;font-weight:bold">${ar} / ${en}</a></p>`;
+
+export async function sendUnreadMessagesEmail(to, name, count) {
+  const url = appUrl();
+  const n = count > 0 ? count : null;
+  return sendMail({
+    to,
+    subject: "لديك رسائل جديدة على Streamify / You have new messages on Streamify",
+    text: `مرحباً ${name}، لديك ${n ?? "رسائل"} رسائل جديدة بانتظارك: ${url}\nHi ${name}, you have ${n ?? "new"} unread message(s): ${url}`,
+    html: layout(
+      `<div dir="rtl" style="text-align:right"><p>مرحباً ${name}،</p><p>لديك ${n ? `<b>${n}</b> ` : ""}رسائل جديدة غير مقروءة بانتظارك على المنصة.</p></div>
+       <hr style="border:none;border-top:1px solid #e5e7eb"/>
+       <div dir="ltr" style="text-align:left"><p>Hi ${name},</p><p>You have ${n ? `<b>${n}</b> ` : ""}unread message(s) waiting for you on the platform.</p></div>
+       ${button(url, "افتح المحادثات", "Open chats")}`
+    ),
+  });
+}
+
+export async function sendFriendRequestEmail(to, name, senderName) {
+  const url = `${appUrl()}/notifications`;
+  return sendMail({
+    to,
+    subject: "طلب صداقة جديد على Streamify / New friend request on Streamify",
+    text: `${senderName} أرسل لك طلب صداقة: ${url}\n${senderName} sent you a friend request: ${url}`,
+    html: layout(
+      `<div dir="rtl" style="text-align:right"><p>مرحباً ${name}،</p><p><b>${senderName}</b> أرسل لك طلب صداقة.</p></div>
+       <hr style="border:none;border-top:1px solid #e5e7eb"/>
+       <div dir="ltr" style="text-align:left"><p>Hi ${name},</p><p><b>${senderName}</b> sent you a friend request.</p></div>
+       ${button(url, "عرض الطلب", "View request")}`
+    ),
+  });
+}

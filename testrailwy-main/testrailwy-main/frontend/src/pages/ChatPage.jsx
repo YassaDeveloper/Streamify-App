@@ -20,6 +20,8 @@ import ChatLoader from "../components/ChatLoader";
 import EncryptedChannel from "../components/EncryptedChannel.jsx";
 import CallButton from "../components/CallButton";
 import CustomChannelHeader from "../components/CustomChannelHeader";
+import { useT } from "../i18n";
+import { getStreamI18n } from "../i18n/streamI18n";
 import ReadStatusBar from "../components/ReadStatusBar";
 import {
   installMessagingCrypto,
@@ -40,6 +42,7 @@ installMediaSecurity();
 
 const ChatPage = () => {
   const { id: targetUserId } = useParams();
+  const t = useT();
 
   const [chatClient, setChatClient] = useState(null);
   const [channel, setChannel] = useState(null);
@@ -100,11 +103,11 @@ const ChatPage = () => {
         setChannel(currChannel);
         const ready = await ensureChannelReady(currChannel);
         if (!ready.ready) {
-          setKeyIssue(ready.reason || "Encryption key is not ready yet.");
+          setKeyIssue(ready.reason || t("Encryption key is not ready yet."));
         }
       } catch (error) {
         console.error("Error initializing chat:", error);
-        setInitError("Could not open this chat. Check your connection and try again.");
+        setInitError(t("Could not open this chat. Check your connection and try again."));
       } finally {
         setLoading(false);
       }
@@ -131,10 +134,10 @@ const ChatPage = () => {
         text: `I've started a video call. Join me here: ${callUrl}`,
       });
 
-      toast.success("Video call link sent successfully!");
+      toast.success(t("Video call link sent successfully!"));
     } catch (error) {
       console.error("Could not start encrypted call:", error);
-      toast.error("Could not start the call. Please try again.");
+      toast.error(t("Could not start the call. Please try again."));
     }
   };
 
@@ -142,7 +145,7 @@ const ChatPage = () => {
     if (!channel) return;
     setKeyIssue("");
     const ready = await ensureChannelReady(channel);
-    if (!ready.ready) setKeyIssue(ready.reason || "Encryption key is not ready yet.");
+    if (!ready.ready) setKeyIssue(ready.reason || t("Encryption key is not ready yet."));
   };
 
   if (loading) return <ChatLoader />;
@@ -152,7 +155,7 @@ const ChatPage = () => {
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-base font-medium">{initError}</p>
         <button type="button" className="btn btn-primary btn-sm" onClick={() => window.location.reload()}>
-          Retry
+          {t("Retry")}
         </button>
       </div>
     );
@@ -163,7 +166,7 @@ const ChatPage = () => {
   return (
     <div className="h-full chat-fit min-h-0">
       <div className="h-full w-full relative">
-        <Chat client={chatClient}>
+        <Chat client={chatClient} i18nInstance={getStreamI18n(t.lang)}>
           <EncryptedChannel channel={channel}>
             <div className="h-full w-full relative">
               <CallButton handleVideoCall={handleVideoCall} />
@@ -173,9 +176,9 @@ const ChatPage = () => {
                 <ReadStatusBar />
                 {keyIssue && (
                   <div className="flex flex-wrap items-center justify-center gap-2 border-t border-warning/30 bg-warning/15 px-4 py-2 text-xs text-warning">
-                    <span>Encrypted chat key is not ready — sending is disabled.</span>
+                    <span>{t("Encrypted chat key is not ready — sending is disabled.")}</span>
                     <button type="button" className="btn btn-warning btn-xs" onClick={retryEncryptionKeys}>
-                      Retry
+                      {t("Retry")}
                     </button>
                   </div>
                 )}
