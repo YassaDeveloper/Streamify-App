@@ -23,6 +23,7 @@ import CustomChannelHeader from "../components/CustomChannelHeader";
 import { useT } from "../i18n";
 import { getStreamI18n } from "../i18n/streamI18n";
 import ReadStatusBar from "../components/ReadStatusBar";
+import { watchChannelSafely } from "../lib/watchChannel";
 import {
   installMessagingCrypto,
   ensureChannelReady,
@@ -94,7 +95,7 @@ const ChatPage = () => {
         });
 
         if (!currChannel.initialized) {
-          await currChannel.watch();
+          await watchChannelSafely(client, currChannel);
         }
         currChannel.markRead().catch(() => {});
 
