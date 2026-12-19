@@ -98,6 +98,8 @@ const authLimiter = createRateLimiter({
   windowMs: 5 * 60_000,
   max: 40, // generous for humans, hostile to credential-stuffing bots
   name: "auth",
+  // The waiting-device poll has its own bucket; it must not drain auth quota.
+  skip: (req) => req.path === "/verification-status",
 });
 // Per-IP + email login limiter — slows password guessing against one account
 // from one address without locking out unrelated users.
@@ -121,12 +123,19 @@ const verifyLimiter = createRateLimiter({
   max: 20,
   name: "verify-email",
 });
+// Polled every few seconds by the device that waits for verification.
+const verifyWatchLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 150,
+  name: "verify-watch",
+});
 app.use("/api", globalLimiter);
 app.use("/api/auth", authLimiter);
 app.use("/api/auth/login", loginLimiter);
 app.use("/api/auth/signup", signupLimiter);
 app.use("/api/auth/verify-email", verifyLimiter);
 app.use("/api/auth/resend-verification", verifyLimiter);
+app.use("/api/auth/verification-status", verifyWatchLimiter);
 
 /* ---------------------------------- routes ---------------------------------- */
 app.use("/api/auth", authRoutes);

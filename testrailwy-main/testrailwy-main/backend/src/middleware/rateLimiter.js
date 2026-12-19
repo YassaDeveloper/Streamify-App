@@ -22,8 +22,10 @@ function now() {
  * @param {string} opts.name      rule id (for logs & headers)
  * @param {(req: import("express").Request) => string} [opts.keyGenerator]
  *        optional custom bucket key (defaults to the client IP)
+ * @param {(req: import("express").Request) => boolean} [opts.skip]
+ *        optional predicate; matching requests pass without using tokens
  */
-export function createRateLimiter({ windowMs = 60_000, max = 120, name = "generic", keyGenerator } = {}) {
+export function createRateLimiter({ windowMs = 60_000, max = 120, name = "generic", keyGenerator, skip } = {}) {
   const refillRate = max / windowMs; // tokens per ms
   const SWEEP_INTERVAL = 5 * windowMs;
 
@@ -31,6 +33,7 @@ export function createRateLimiter({ windowMs = 60_000, max = 120, name = "generi
   let sweeper = null;
 
   const limiter = function rateLimiter(req, res, next) {
+    if (typeof skip === "function" && skip(req)) return next();
     if (!sweeper) {
       sweeper = setInterval(() => {
         const cutoff = now() - SWEEP_INTERVAL * 2;

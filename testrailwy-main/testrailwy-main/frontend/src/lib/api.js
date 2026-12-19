@@ -16,31 +16,10 @@ export const resendVerification = async (email) => {
 };
 
 // Polled by the device that started signup while the link is opened elsewhere.
-export const checkVerificationStatus = async (watchToken) => {
-  const response = await axiosInstance.post("/auth/verification-status", { watchToken });
+// The server keeps the watch token in an httpOnly cookie, so no body is needed.
+export const checkVerificationStatus = async () => {
+  const response = await axiosInstance.post("/auth/verification-status");
   return response.data;
-};
-
-const VERIFY_WATCH_KEY = "streamify-verify-watch";
-
-export const saveVerifyWatch = (token) => {
-  try {
-    if (token) localStorage.setItem(VERIFY_WATCH_KEY, token);
-  } catch { /* storage can be unavailable */ }
-};
-
-export const getVerifyWatch = () => {
-  try {
-    return localStorage.getItem(VERIFY_WATCH_KEY) || "";
-  } catch {
-    return "";
-  }
-};
-
-export const clearVerifyWatch = () => {
-  try {
-    localStorage.removeItem(VERIFY_WATCH_KEY);
-  } catch { /* ignore */ }
 };
 
 export const login = async (loginData) => {
