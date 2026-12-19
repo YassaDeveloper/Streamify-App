@@ -12,21 +12,22 @@ const USER_SEARCH_LIMIT_MAX = 20;
 
 /**
  * GET /api/users?q=<name>&limit=20
- * Directory search. Requires q (at least 3 characters), returns at most 20
- * minimal public profiles — never the whole user directory, presence data or
+ * Directory search. With q (at least 3 characters) it searches by name;
+ * without q it returns a short list of suggested learners (newest first).
+ * Always returns at most 20 minimal public profiles — no presence data or
  * public keys.
  */
 export async function getRecommendedUsers(req, res) {
   try {
     const rawQ = req.query?.q;
     const q = typeof rawQ === "string" ? rawQ.trim() : "";
-    if (q.length < USER_SEARCH_MIN) {
+    if (q.length > USER_SEARCH_MAX) {
+      return res.status(400).json({ message: "Search query is too long" });
+    }
+    if (q.length > 0 && q.length < USER_SEARCH_MIN) {
       return res.status(400).json({
         message: `Search query must be at least ${USER_SEARCH_MIN} characters`,
       });
-    }
-    if (q.length > USER_SEARCH_MAX) {
-      return res.status(400).json({ message: "Search query is too long" });
     }
 
     const parsedLimit = Number.parseInt(String(req.query?.limit ?? USER_SEARCH_LIMIT_DEFAULT), 10);
@@ -35,18 +36,19 @@ export async function getRecommendedUsers(req, res) {
       USER_SEARCH_LIMIT_MAX
     );
 
-    const nameRegex = new RegExp(escapeRegex(q), "i");
-    const users = await User.find({
+    const filter = {
       $and: [
         { _id: { $ne: req.user._id } }, // exclude current user
         { _id: { $nin: req.user.friends || [] } }, // exclude current user's friends
         { isOnboarded: true },
-        { fullName: { $regex: nameRegex } },
+        ...(q ? [{ fullName: { $regex: new RegExp(escapeRegex(q), "i") } }] : []),
       ],
-    })
+    };
+    const query = User.find(filter)
       .select("_id fullName profilePic nativeLanguage learningLanguage")
-      .limit(limit)
-      .lean();
+      .limit(limit);
+    if (!q) query.sort({ createdAt: -1 }); // suggestions: newest members first
+    const users = await query.lean();
 
     res.status(200).json(users.map(toPublicUser));
   } catch (error) {

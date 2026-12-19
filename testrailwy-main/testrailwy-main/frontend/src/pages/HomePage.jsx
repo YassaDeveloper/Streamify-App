@@ -23,19 +23,20 @@ const HomePage = () => {
   const [outgoingRequestsIds, setOutgoingRequestsIds] = useState(new Set());
   const [search, setSearch] = useState("");
   const trimmedSearch = search.trim();
-  const canSearch = trimmedSearch.length >= SEARCH_MIN_LENGTH;
+  // 1-2 characters: keep showing the suggestions list instead of searching.
+  const searchTerm = trimmedSearch.length >= SEARCH_MIN_LENGTH ? trimmedSearch : "";
+  const isSearching = searchTerm.length > 0;
 
   const { data: friends = [], isLoading: loadingFriends } = useQuery({
     queryKey: ["friends"],
     queryFn: getUserFriends,
   });
 
-  // Directory search: the API requires a query of at least 3 characters
-  // and returns at most 20 minimal profiles.
+  // Without a query the API returns a short list of suggested learners;
+  // with a query it searches by name. At most 20 minimal profiles.
   const { data: recommendedUsers = [], isLoading: loadingUsers } = useQuery({
-    queryKey: ["users", trimmedSearch],
-    queryFn: () => getRecommendedUsers(trimmedSearch),
-    enabled: canSearch,
+    queryKey: ["users", searchTerm],
+    queryFn: () => getRecommendedUsers(searchTerm),
   });
 
   const { data: outgoingFriendReqs } = useQuery({
@@ -89,7 +90,7 @@ const HomePage = () => {
               <div>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">{t("Meet New Learners")}</h2>
                 <p className="opacity-70">
-                  {t("Search for language exchange partners by name")}
+                  {t("Browse learners or search for language exchange partners by name")}
                 </p>
               </div>
             </div>
@@ -99,7 +100,7 @@ const HomePage = () => {
               <input
                 type="search"
                 className="input input-bordered w-full ps-9"
-                placeholder={t("Search users by name (at least 3 characters)")}
+                placeholder={t("Search users by name")}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 maxLength={80}
@@ -107,14 +108,7 @@ const HomePage = () => {
             </div>
           </div>
 
-          {!canSearch ? (
-            <div className="card bg-base-200 p-6 text-center">
-              <h3 className="font-semibold text-lg mb-2">{t("Find language partners")}</h3>
-              <p className="text-base-content opacity-70">
-                {t("Type at least 3 characters to search for users.")}
-              </p>
-            </div>
-          ) : loadingUsers ? (
+          {loadingUsers ? (
             <div className="flex justify-center py-12">
               <span className="loading loading-spinner loading-lg" />
             </div>
@@ -122,11 +116,17 @@ const HomePage = () => {
             <div className="card bg-base-200 p-6 text-center">
               <h3 className="font-semibold text-lg mb-2">{t("No users found")}</h3>
               <p className="text-base-content opacity-70">
-                {t("Try a different name.")}
+                {isSearching
+                  ? t("Try a different name.")
+                  : t("No other learners are registered yet.")}
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <>
+              <h3 className="text-lg font-semibold mb-3">
+                {isSearching ? t("Search results") : t("Suggested learners")}
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {recommendedUsers.map((user) => {
                 const hasRequestBeenSent = outgoingRequestsIds.has(user._id);
 
@@ -182,7 +182,8 @@ const HomePage = () => {
                   </div>
                 );
               })}
-            </div>
+              </div>
+            </>
           )}
         </section>
       </div>
