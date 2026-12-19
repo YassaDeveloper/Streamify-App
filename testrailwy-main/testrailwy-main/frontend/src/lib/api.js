@@ -15,6 +15,34 @@ export const resendVerification = async (email) => {
   return response.data;
 };
 
+// Polled by the device that started signup while the link is opened elsewhere.
+export const checkVerificationStatus = async (watchToken) => {
+  const response = await axiosInstance.post("/auth/verification-status", { watchToken });
+  return response.data;
+};
+
+const VERIFY_WATCH_KEY = "streamify-verify-watch";
+
+export const saveVerifyWatch = (token) => {
+  try {
+    if (token) localStorage.setItem(VERIFY_WATCH_KEY, token);
+  } catch { /* storage can be unavailable */ }
+};
+
+export const getVerifyWatch = () => {
+  try {
+    return localStorage.getItem(VERIFY_WATCH_KEY) || "";
+  } catch {
+    return "";
+  }
+};
+
+export const clearVerifyWatch = () => {
+  try {
+    localStorage.removeItem(VERIFY_WATCH_KEY);
+  } catch { /* ignore */ }
+};
+
 export const login = async (loginData) => {
   const response = await axiosInstance.post("/auth/login", loginData);
   return response.data;

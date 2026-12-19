@@ -309,4 +309,19 @@ export const ar = {
   "File too large. Max 5MB": "الملف كبير جداً. الحد الأقصى 5 ميغابايت",
   "Only image files are allowed": "يُسمح بملفات الصور فقط",
   "Network Error": "خطأ في الشبكة",
+
+  // --- email verification
+  "Verify your email": "تأكيد بريدك الإلكتروني",
+  "Verifying your email...": "جارٍ تأكيد بريدك الإلكتروني...",
+  "Email verified successfully": "تم تأكيد بريدك الإلكتروني بنجاح",
+  "Verification failed or the link expired": "فشل التأكيد أو انتهت صلاحية الرابط",
+  "We sent you a verification link. Open the link in your email to activate your account. The link is valid for 24 hours.":
+    "أرسلنا لك رابط تأكيد. افتح الرابط في بريدك لتفعيل حسابك. الرابط صالح لمدة 24 ساعة.",
+  "Waiting for verification... This page will continue automatically once it is done.":
+    "بانتظار التأكيد... ستُكمل هذه الصفحة تلقائياً بمجرد تأكيد البريد.",
+  "Resend verification email": "إعادة إرسال رسالة التفعيل",
+  "Back to sign in": "العودة لتسجيل الدخول",
+  "If that account exists and is not verified, a new link was sent.":
+    "إن كان الحساب موجوداً وغير مؤكد، فقد أُرسل رابط جديد.",
+  "Could not resend the email": "تعذّر إعادة إرسال الرسالة",
 };

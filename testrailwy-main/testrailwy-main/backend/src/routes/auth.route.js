@@ -1,5 +1,6 @@
 import express from "express";
 import {
+  checkVerificationStatus,
   login,
   logout,
   onboard,
@@ -16,6 +17,7 @@ const router = express.Router();
 
 router.post("/signup", signup);
 router.post("/verify-email", verifyEmail);
+router.post("/verification-status", checkVerificationStatus);
 router.post("/resend-verification", resendVerification);
 router.post("/login", login);
 router.post("/logout", protectRoute, logout);

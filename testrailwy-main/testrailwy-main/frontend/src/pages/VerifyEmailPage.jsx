@@ -4,9 +4,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { ShipWheelIcon } from "lucide-react";
 
-import { resendVerification, verifyEmail } from "../lib/api";
+import {
+  checkVerificationStatus,
+  clearVerifyWatch,
+  getVerifyWatch,
+  resendVerification,
+  saveVerifyWatch,
+  verifyEmail,
+} from "../lib/api";
 import LanguageSwitcher from "../components/LanguageSwitcher";
 import { useT } from "../i18n";
+
+const POLL_INTERVAL_MS = 4000;
 
 const VerifyEmailPage = () => {
   const t = useT();
@@ -18,8 +27,12 @@ const VerifyEmailPage = () => {
   const [error, setError] = useState("");
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
+  const [watchToken, setWatchToken] = useState(() => (token ? "" : getVerifyWatch()));
   const started = useRef(false);
+  const tRef = useRef(t);
+  tRef.current = t;
 
+  // The link was opened on this device: verify, sign in, and go on.
   useEffect(() => {
     if (!token || started.current) return;
     started.current = true;
@@ -29,15 +42,16 @@ const VerifyEmailPage = () => {
       try {
         const data = await verifyEmail(token);
         if (cancelled) return;
+        clearVerifyWatch();
         queryClient.setQueryData(["authUser"], { success: true, user: data.user });
         queryClient.invalidateQueries({ queryKey: ["authUser"] });
-        toast.success(t("Email verified successfully"));
+        toast.success(tRef.current("Email verified successfully"));
         navigate(data.user?.isOnboarded ? "/" : "/onboarding", { replace: true });
       } catch (err) {
         if (cancelled) return;
         setStatus("error");
         setError(
-          err?.response?.data?.message || t("Verification failed or the link expired")
+          err?.response?.data?.message || tRef.current("Verification failed or the link expired")
         );
       }
     })();
@@ -45,7 +59,43 @@ const VerifyEmailPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [token, navigate, queryClient, t]);
+  }, [token, navigate, queryClient]);
+
+  // This device started signup / resend: wait until the account is verified
+  // (possibly from another device), then sign in here and continue.
+  useEffect(() => {
+    if (token || !watchToken) return;
+    let cancelled = false;
+    let inFlight = false;
+
+    const check = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const data = await checkVerificationStatus(watchToken);
+        if (cancelled) return;
+        if (data?.verified && data.user) {
+          clearVerifyWatch();
+          setWatchToken("");
+          queryClient.setQueryData(["authUser"], { success: true, user: data.user });
+          queryClient.invalidateQueries({ queryKey: ["authUser"] });
+          toast.success(tRef.current("Email verified successfully"));
+          navigate(data.user.isOnboarded ? "/" : "/onboarding", { replace: true });
+        }
+      } catch {
+        /* network hiccup — keep waiting and try again */
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    check();
+    const timer = setInterval(check, POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [token, watchToken, navigate, queryClient]);
 
   const handleResend = async (e) => {
     e.preventDefault();
@@ -56,6 +106,10 @@ const VerifyEmailPage = () => {
       toast.success(
         data?.message || t("If that account exists and is not verified, a new link was sent.")
       );
+      if (data?.watchToken) {
+        saveVerifyWatch(data.watchToken);
+        setWatchToken(data.watchToken);
+      }
     } catch (err) {
       toast.error(err?.response?.data?.message || t("Could not resend the email"));
     } finally {
@@ -101,6 +155,13 @@ const VerifyEmailPage = () => {
                 "We sent you a verification link. Open the link in your email to activate your account. The link is valid for 24 hours."
               )}
             </p>
+
+            {watchToken && (
+              <p className="text-sm opacity-80 flex items-center gap-2">
+                <span className="loading loading-spinner loading-sm" />
+                {t("Waiting for verification... This page will continue automatically once it is done.")}
+              </p>
+            )}
 
             <form onSubmit={handleResend} className="space-y-3">
               <div className="form-control w-full">
