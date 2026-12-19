@@ -324,4 +324,14 @@ export const ar = {
   "If that account exists and is not verified, a new link was sent.":
     "إن كان الحساب موجوداً وغير مؤكد، فقد أُرسل رابط جديد.",
   "Could not resend the email": "تعذّر إعادة إرسال الرسالة",
+
+  // --- suggested learners / user search
+  "Browse learners or search for language exchange partners by name":
+    "تصفّح المتعلمين أو ابحث عن شركاء لتبادل اللغات بالاسم",
+  "Search users by name": "ابحث عن المستخدمين بالاسم",
+  "Suggested learners": "متعلمون مقترحون",
+  "Search results": "نتائج البحث",
+  "No other learners are registered yet.": "لا يوجد متعلمون آخرون مسجّلون بعد.",
+  "No users found": "لم يتم العثور على مستخدمين",
+  "Try a different name.": "جرّب اسماً آخر.",
 };
