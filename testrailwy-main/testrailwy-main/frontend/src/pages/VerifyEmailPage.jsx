@@ -4,14 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { ShipWheelIcon } from "lucide-react";
 
-import {
-  checkVerificationStatus,
-  clearVerifyWatch,
-  getVerifyWatch,
-  resendVerification,
-  saveVerifyWatch,
-  verifyEmail,
-} from "../lib/api";
+import { checkVerificationStatus, resendVerification, verifyEmail } from "../lib/api";
 import LanguageSwitcher from "../components/LanguageSwitcher";
 import { useT } from "../i18n";
 
@@ -27,7 +20,8 @@ const VerifyEmailPage = () => {
   const [error, setError] = useState("");
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
-  const [watchToken, setWatchToken] = useState(() => (token ? "" : getVerifyWatch()));
+  // No link on this page: this device may be waiting for a link opened elsewhere.
+  const [waiting, setWaiting] = useState(!token);
   const started = useRef(false);
   const tRef = useRef(t);
   tRef.current = t;
@@ -42,7 +36,6 @@ const VerifyEmailPage = () => {
       try {
         const data = await verifyEmail(token);
         if (cancelled) return;
-        clearVerifyWatch();
         queryClient.setQueryData(["authUser"], { success: true, user: data.user });
         queryClient.invalidateQueries({ queryKey: ["authUser"] });
         toast.success(tRef.current("Email verified successfully"));
@@ -64,7 +57,7 @@ const VerifyEmailPage = () => {
   // This device started signup / resend: wait until the account is verified
   // (possibly from another device), then sign in here and continue.
   useEffect(() => {
-    if (token || !watchToken) return;
+    if (token || !waiting) return;
     let cancelled = false;
     let inFlight = false;
 
@@ -72,15 +65,16 @@ const VerifyEmailPage = () => {
       if (inFlight) return;
       inFlight = true;
       try {
-        const data = await checkVerificationStatus(watchToken);
+        const data = await checkVerificationStatus();
         if (cancelled) return;
         if (data?.verified && data.user) {
-          clearVerifyWatch();
-          setWatchToken("");
+          setWaiting(false);
           queryClient.setQueryData(["authUser"], { success: true, user: data.user });
           queryClient.invalidateQueries({ queryKey: ["authUser"] });
           toast.success(tRef.current("Email verified successfully"));
           navigate(data.user.isOnboarded ? "/" : "/onboarding", { replace: true });
+        } else if (data?.expired) {
+          setWaiting(false);
         }
       } catch {
         /* network hiccup — keep waiting and try again */
@@ -95,7 +89,7 @@ const VerifyEmailPage = () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [token, watchToken, navigate, queryClient]);
+  }, [token, waiting, navigate, queryClient]);
 
   const handleResend = async (e) => {
     e.preventDefault();
@@ -106,10 +100,8 @@ const VerifyEmailPage = () => {
       toast.success(
         data?.message || t("If that account exists and is not verified, a new link was sent.")
       );
-      if (data?.watchToken) {
-        saveVerifyWatch(data.watchToken);
-        setWatchToken(data.watchToken);
-      }
+      // A fresh watch cookie was set by the server; start polling again.
+      setWaiting(true);
     } catch (err) {
       toast.error(err?.response?.data?.message || t("Could not resend the email"));
     } finally {
@@ -156,7 +148,7 @@ const VerifyEmailPage = () => {
               )}
             </p>
 
-            {watchToken && (
+            {waiting && (
               <p className="text-sm opacity-80 flex items-center gap-2">
                 <span className="loading loading-spinner loading-sm" />
                 {t("Waiting for verification... This page will continue automatically once it is done.")}

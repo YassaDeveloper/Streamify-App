@@ -70,8 +70,22 @@ function newVerificationToken() {
   };
 }
 
-/** Same shape as a verification token; stored on the device that waits. */
-const newWatchToken = newVerificationToken;
+/** Cookie on the device that waits for verification done on another device. */
+const WATCH_COOKIE = "verifyWatch";
+function watchCookieSettings() {
+  return {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: isTlsEnabled() || process.env.NODE_ENV === "production",
+    path: "/api/auth",
+  };
+}
+function setWatchCookie(res, token) {
+  res.cookie(WATCH_COOKIE, token, { ...watchCookieSettings(), maxAge: VERIFY_TOKEN_TTL_MS });
+}
+function clearWatchCookie(res) {
+  res.clearCookie(WATCH_COOKIE, watchCookieSettings());
+}
 
 /** Serialize a user for API responses — decrypts at-rest fields, strips secrets. */
 export function toSafeUser(user) {
@@ -158,7 +172,7 @@ export async function signup(req, res) {
     const idx = Math.floor(Math.random() * 100) + 1;
     const randomAvatar = generateAvatar(cleanName, idx);
     const verification = newVerificationToken();
-    const watch = newWatchToken();
+    const watch = newVerificationToken();
 
     const newUser = await User.create({
       fullName: cleanName,
@@ -188,10 +202,10 @@ export async function signup(req, res) {
       await audit("signup.pending", { actor: newUser._id.toString(), meta: {} });
     } catch { /* non-fatal */ }
 
+    setWatchCookie(res, watch.token);
     return res.status(201).json({
       success: true,
       requiresVerification: true,
-      watchToken: watch.token,
       message: "Account created. Check your email to verify your address.",
     });
   } catch (error) {
@@ -257,15 +271,16 @@ export async function verifyEmail(req, res) {
  */
 export async function checkVerificationStatus(req, res) {
   try {
-    const { watchToken } = req.body || {};
+    const watchToken = req.cookies?.[WATCH_COOKIE];
     if (!isString(watchToken, { min: 32, max: 128 }) || !/^[a-f0-9]+$/i.test(watchToken)) {
-      return res.status(200).json({ verified: false });
+      return res.status(200).json({ verified: false, expired: true });
     }
 
     const now = new Date();
+    const watchHash = sha256Hex(watchToken);
     const user = await User.findOneAndUpdate(
       {
-        verifyWatchHash: sha256Hex(watchToken),
+        verifyWatchHash: watchHash,
         verifyWatchExpires: { $gt: now },
         emailVerified: true,
       },
@@ -281,9 +296,16 @@ export async function checkVerificationStatus(req, res) {
     );
 
     if (!user) {
-      return res.status(200).json({ verified: false });
+      // Still waiting on an unverified account? Otherwise the watch is expired/used.
+      const pending = await User.exists({
+        verifyWatchHash: watchHash,
+        verifyWatchExpires: { $gt: now },
+      });
+      if (!pending) clearWatchCookie(res);
+      return res.status(200).json({ verified: false, expired: !pending });
     }
 
+    clearWatchCookie(res);
     res.cookie("jwt", signSessionToken(user._id, user.tokenVersion ?? 0), authCookieSettings());
 
     try {
@@ -313,7 +335,7 @@ export async function resendVerification(req, res) {
     const emailNorm = email.trim().toLowerCase();
     const user = await User.findOne({ emailHmac: emailLookupHash(emailNorm) });
     // Always issued, so the response never reveals whether the account exists.
-    const watch = newWatchToken();
+    const watch = newVerificationToken();
 
     if (user && user.emailVerified === false) {
       const verification = newVerificationToken();
@@ -332,9 +354,9 @@ export async function resendVerification(req, res) {
     }
 
     // Generic answer: never reveals whether the account exists.
+    setWatchCookie(res, watch.token);
     return res.status(200).json({
       success: true,
-      watchToken: watch.token,
       message: "If that account exists and is not verified, a new link was sent.",
     });
   } catch (error) {
