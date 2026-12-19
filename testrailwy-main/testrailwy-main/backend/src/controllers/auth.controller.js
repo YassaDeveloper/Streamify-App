@@ -70,6 +70,9 @@ function newVerificationToken() {
   };
 }
 
+/** Same shape as a verification token; stored on the device that waits. */
+const newWatchToken = newVerificationToken;
+
 /** Serialize a user for API responses — decrypts at-rest fields, strips secrets. */
 export function toSafeUser(user) {
   const doc = user;
@@ -155,6 +158,7 @@ export async function signup(req, res) {
     const idx = Math.floor(Math.random() * 100) + 1;
     const randomAvatar = generateAvatar(cleanName, idx);
     const verification = newVerificationToken();
+    const watch = newWatchToken();
 
     const newUser = await User.create({
       fullName: cleanName,
@@ -164,6 +168,8 @@ export async function signup(req, res) {
       emailVerified: false,
       emailVerifyTokenHash: verification.hash,
       emailVerifyExpires: verification.expires,
+      verifyWatchHash: watch.hash,
+      verifyWatchExpires: watch.expires,
       bioEnc: "",
       locationEnc: "",
       profilePic: randomAvatar,
@@ -185,6 +191,7 @@ export async function signup(req, res) {
     return res.status(201).json({
       success: true,
       requiresVerification: true,
+      watchToken: watch.token,
       message: "Account created. Check your email to verify your address.",
     });
   } catch (error) {
@@ -243,6 +250,53 @@ export async function verifyEmail(req, res) {
   }
 }
 
+/**
+ * Polled by the device that started signup / resend, while the user opens
+ * the email link on another device. Once the account is verified, this
+ * device is signed in and the one-time watch token is cleared.
+ */
+export async function checkVerificationStatus(req, res) {
+  try {
+    const { watchToken } = req.body || {};
+    if (!isString(watchToken, { min: 32, max: 128 }) || !/^[a-f0-9]+$/i.test(watchToken)) {
+      return res.status(200).json({ verified: false });
+    }
+
+    const now = new Date();
+    const user = await User.findOneAndUpdate(
+      {
+        verifyWatchHash: sha256Hex(watchToken),
+        verifyWatchExpires: { $gt: now },
+        emailVerified: true,
+      },
+      {
+        $set: {
+          verifyWatchHash: "",
+          verifyWatchExpires: null,
+          isOnline: true,
+          lastSeen: now,
+        },
+      },
+      { new: true }
+    );
+
+    if (!user) {
+      return res.status(200).json({ verified: false });
+    }
+
+    res.cookie("jwt", signSessionToken(user._id, user.tokenVersion ?? 0), authCookieSettings());
+
+    try {
+      await audit("signup.verified", { actor: user._id.toString(), meta: { via: "watching-device" } });
+    } catch { /* non-fatal */ }
+
+    return res.status(200).json({ verified: true, user: toSafeUser(user) });
+  } catch (error) {
+    console.log("Error in checkVerificationStatus controller", error?.message || error);
+    return res.status(500).json({ message: "Internal Server Error" });
+  }
+}
+
 export async function resendVerification(req, res) {
   try {
     const { email } = req.body || {};
@@ -258,6 +312,8 @@ export async function resendVerification(req, res) {
 
     const emailNorm = email.trim().toLowerCase();
     const user = await User.findOne({ emailHmac: emailLookupHash(emailNorm) });
+    // Always issued, so the response never reveals whether the account exists.
+    const watch = newWatchToken();
 
     if (user && user.emailVerified === false) {
       const verification = newVerificationToken();
@@ -267,6 +323,8 @@ export async function resendVerification(req, res) {
           $set: {
             emailVerifyTokenHash: verification.hash,
             emailVerifyExpires: verification.expires,
+            verifyWatchHash: watch.hash,
+            verifyWatchExpires: watch.expires,
           },
         }
       );
@@ -276,6 +334,7 @@ export async function resendVerification(req, res) {
     // Generic answer: never reveals whether the account exists.
     return res.status(200).json({
       success: true,
+      watchToken: watch.token,
       message: "If that account exists and is not verified, a new link was sent.",
     });
   } catch (error) {

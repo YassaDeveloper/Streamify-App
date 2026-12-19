@@ -39,6 +39,21 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
+    /**
+     * Opaque token kept by the device that started the signup/verify request.
+     * It lets that device detect the verification done from another device
+     * (e.g. the email link opened on a phone) and continue signed in.
+     */
+    verifyWatchHash: {
+      type: String,
+      default: "",
+      select: false,
+    },
+    verifyWatchExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
     /** Session counter: bumping it invalidates every issued JWT. */
     tokenVersion: {
       type: Number,
