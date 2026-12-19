@@ -4,6 +4,7 @@ import { Navigate, Route, Routes } from "react-router";
 import SignUpPage from "./pages/SignUpPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import OnboardingPage from "./pages/OnboardingPage.jsx";
+import VerifyEmailPage from "./pages/VerifyEmailPage.jsx";
 
 import { Toaster } from "react-hot-toast";
 
@@ -51,6 +52,7 @@ const App = () => {
               !isAuthenticated ? <SignUpPage /> : <Navigate to={isOnboarded ? "/" : "/onboarding"} />
             }
           />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route
             path="/login"
             element={

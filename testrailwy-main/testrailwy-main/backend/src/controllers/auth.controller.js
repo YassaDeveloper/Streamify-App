@@ -1,10 +1,21 @@
+import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 import { upsertStreamUser } from "../lib/stream.js";
 import { generateAvatar } from "../lib/avatars.js";
 import User from "../models/User.js";
-import jwt from "jsonwebtoken";
 import { sealField, openField, emailLookupHash } from "../lib/crypto/dbcrypto.js";
 import { audit } from "../lib/audit.js";
 import { loadJwtKeyPair } from "../lib/crypto/keys.js";
+import { hasValidMailDomain } from "../lib/emailDomain.js";
+import { sanitizeProfilePic } from "../lib/profilePic.js";
+import { sendVerificationEmail, mailEnabled } from "../lib/mailer.js";
+import { isString, isNonEmptyString, sha256Hex } from "../lib/validation.js";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const LOGIN_MAX_ATTEMPTS = 5;
+const LOGIN_LOCK_MS = 15 * 60 * 1000;
+const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 /* -------------------------------------------------------------------------- */
 /* Cookie / token helpers                                                      */
@@ -24,19 +35,39 @@ export function authCookieSettings() {
     maxAge: 7 * 24 * 60 * 60 * 1000,
     httpOnly: true, // JS cannot read it — mitigates XSS exfiltration
     sameSite: "strict", // CSRF hardening
-    secure: isTlsEnabled(), // Secure only when the server actually speaks HTTPS
+    // Production always sets Secure (TLS terminates at the proxy there).
+    secure: isTlsEnabled() || process.env.NODE_ENV === "production",
     path: "/",
   };
 }
 
-function signSessionToken(userId) {
+function signSessionToken(userId, tokenVersion = 0) {
   const { privatePem, kid } = loadJwtKeyPair();
-  // RS256: asymmetric JWT signed with RSA-3072 (P-256?). kid enables rotation.
-  return jwt.sign({ userId }, privatePem, {
+  // RS256: asymmetric JWT signed with RSA-3072. tv invalidates old sessions.
+  return jwt.sign({ userId, tv: tokenVersion ?? 0 }, privatePem, {
     algorithm: "RS256",
     keyid: kid,
     expiresIn: "7d",
   });
+}
+
+let dummyPasswordHash = null;
+/** bcrypt hash used for unknown emails so response time does not leak accounts. */
+function getDummyPasswordHash() {
+  if (!dummyPasswordHash) {
+    const cost = Number(process.env.BCRYPT_COST || 12);
+    dummyPasswordHash = bcrypt.hashSync("streamify-timing-equalizer", cost);
+  }
+  return dummyPasswordHash;
+}
+
+function newVerificationToken() {
+  const token = crypto.randomBytes(32).toString("hex");
+  return {
+    token,
+    hash: sha256Hex(token),
+    expires: new Date(Date.now() + VERIFY_TOKEN_TTL_MS),
+  };
 }
 
 /** Serialize a user for API responses — decrypts at-rest fields, strips secrets. */
@@ -52,6 +83,8 @@ export function toSafeUser(user) {
     nativeLanguage: doc.nativeLanguage,
     learningLanguage: doc.learningLanguage,
     isOnboarded: doc.isOnboarded,
+    // Legacy accounts created before email verification existed count as verified.
+    emailVerified: doc.emailVerified ?? true,
     emailNotifications: doc.emailNotifications !== false,
     isOnline: doc.isOnline,
     lastSeen: doc.lastSeen,
@@ -71,15 +104,23 @@ export function toSafeUser(user) {
 /* -------------------------------------------------------------------------- */
 
 export async function signup(req, res) {
-  const { email, password, fullName } = req.body;
+  const { email, password, fullName } = req.body || {};
 
   try {
-    if (!email || !password || !fullName) {
+    if (!isString(email) || !isString(password) || !isString(fullName)) {
       return res.status(400).json({ message: "All fields are required" });
+    }
+
+    const cleanName = fullName.trim();
+    if (!cleanName || cleanName.length > 80) {
+      return res.status(400).json({ message: "Full name is required (max 80 characters)" });
     }
 
     if (password.length < 6) {
       return res.status(400).json({ message: "Password must be at least 6 characters" });
+    }
+    if (password.length > 128) {
+      return res.status(400).json({ message: "Password must be at most 128 characters" });
     }
 
     // password strength guard — force mixed content for weak-6 passwords
@@ -89,89 +130,223 @@ export async function signup(req, res) {
       });
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email) || email.length > 254) {
+    if (!EMAIL_REGEX.test(email) || email.length > 254) {
       return res.status(400).json({ message: "Invalid email format" });
     }
 
-    const emailNorm = String(email).trim().toLowerCase();
+    const emailNorm = email.trim().toLowerCase();
     const existingUser = await User.findOne({ emailHmac: emailLookupHash(emailNorm) });
     if (existingUser) {
       await audit("signup.duplicate", { meta: { emailHashed: false } });
       return res.status(400).json({ message: "Email already exists, please use a diffrent one" });
     }
 
+    // The domain must really accept mail (has MX records).
+    if (!(await hasValidMailDomain(emailNorm))) {
+      return res.status(400).json({ message: "Invalid email domain" });
+    }
+
+    if (!mailEnabled()) {
+      return res.status(503).json({
+        message: "Email verification is not configured. Please try again later.",
+      });
+    }
+
     const idx = Math.floor(Math.random() * 100) + 1;
-    const randomAvatar = generateAvatar(fullName, idx);
+    const randomAvatar = generateAvatar(cleanName, idx);
+    const verification = newVerificationToken();
 
     const newUser = await User.create({
-      fullName,
+      fullName: cleanName,
       password,
       emailHmac: emailLookupHash(emailNorm),
       emailEnc: sealField("email", emailNorm),
+      emailVerified: false,
+      emailVerifyTokenHash: verification.hash,
+      emailVerifyExpires: verification.expires,
       bioEnc: "",
       locationEnc: "",
       profilePic: randomAvatar,
     });
 
-    try {
-      await upsertStreamUser({
-        id: newUser._id.toString(),
-        name: newUser.fullName,
-        image: newUser.profilePic || "",
+    // No session is issued until the email address is proven.
+    const sent = await sendVerificationEmail(emailNorm, cleanName, verification.token);
+    if (!sent) {
+      await User.deleteOne({ _id: newUser._id });
+      return res.status(503).json({
+        message: "Could not send the verification email. Please try again later.",
       });
-      console.log(`Stream user created for ${newUser.fullName}`);
-    } catch (error) {
-      console.log("Error creating Stream user:", error);
     }
 
-    // immediately authenticate the new user (session cookie)
-    const token = signSessionToken(newUser._id);
-    res.cookie("jwt", token, authCookieSettings());
-
     try {
-      await audit("signup", { actor: newUser._id.toString(), meta: {} });
+      await audit("signup.pending", { actor: newUser._id.toString(), meta: {} });
     } catch { /* non-fatal */ }
 
-    const safeUser = toSafeUser(newUser);
-    return res.status(201).json({ success: true, user: safeUser });
+    return res.status(201).json({
+      success: true,
+      requiresVerification: true,
+      message: "Account created. Check your email to verify your address.",
+    });
   } catch (error) {
-    console.log("Error in signup controller", error);
+    console.log("Error in signup controller", error?.message || error);
+    return res.status(500).json({ message: "Internal Server Error" });
+  }
+}
+
+export async function verifyEmail(req, res) {
+  try {
+    const { token } = req.body || {};
+    if (!isString(token, { min: 32, max: 128 }) || !/^[a-f0-9]+$/i.test(token)) {
+      return res.status(400).json({ message: "Invalid or expired verification link" });
+    }
+
+    const user = await User.findOneAndUpdate(
+      {
+        emailVerifyTokenHash: sha256Hex(token),
+        emailVerifyExpires: { $gt: new Date() },
+      },
+      {
+        $set: {
+          emailVerified: true,
+          emailVerifyTokenHash: "",
+          emailVerifyExpires: null,
+          failedLoginAttempts: 0,
+          lockUntil: null,
+        },
+        $inc: { tokenVersion: 1 },
+      },
+      { new: true, runValidators: true }
+    ).select("+password");
+
+    if (!user) {
+      return res.status(400).json({ message: "Invalid or expired verification link" });
+    }
+
+    try {
+      await upsertStreamUser({
+        id: user._id.toString(),
+        name: user.fullName,
+        image: user.profilePic || "",
+      });
+    } catch { /* non-fatal */ }
+
+    res.cookie("jwt", signSessionToken(user._id, user.tokenVersion ?? 0), authCookieSettings());
+
+    try {
+      await audit("signup.verified", { actor: user._id.toString(), meta: {} });
+    } catch { /* non-fatal */ }
+
+    return res.status(200).json({ success: true, user: toSafeUser(user) });
+  } catch (error) {
+    console.log("Error in verifyEmail controller", error?.message || error);
+    return res.status(500).json({ message: "Internal Server Error" });
+  }
+}
+
+export async function resendVerification(req, res) {
+  try {
+    const { email } = req.body || {};
+    if (!isString(email) || email.length > 254 || !EMAIL_REGEX.test(email.trim())) {
+      return res.status(400).json({ message: "Invalid email format" });
+    }
+
+    if (!mailEnabled()) {
+      return res.status(503).json({
+        message: "Email verification is not configured. Please try again later.",
+      });
+    }
+
+    const emailNorm = email.trim().toLowerCase();
+    const user = await User.findOne({ emailHmac: emailLookupHash(emailNorm) });
+
+    if (user && user.emailVerified === false) {
+      const verification = newVerificationToken();
+      await User.updateOne(
+        { _id: user._id, emailVerified: false },
+        {
+          $set: {
+            emailVerifyTokenHash: verification.hash,
+            emailVerifyExpires: verification.expires,
+          },
+        }
+      );
+      await sendVerificationEmail(emailNorm, user.fullName, verification.token);
+    }
+
+    // Generic answer: never reveals whether the account exists.
+    return res.status(200).json({
+      success: true,
+      message: "If that account exists and is not verified, a new link was sent.",
+    });
+  } catch (error) {
+    console.log("Error in resendVerification controller", error?.message || error);
     return res.status(500).json({ message: "Internal Server Error" });
   }
 }
 
 export async function login(req, res) {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
-    if (!email || !password) {
+    if (!isString(email) || !isString(password) || !email.trim() || !password) {
       return res.status(400).json({ message: "All fields are required" });
     }
+    if (email.length > 254 || password.length > 128) {
+      return res.status(401).json({ message: "Invalid email or password" });
+    }
 
-    const emailNorm = String(email).trim().toLowerCase();
+    const emailNorm = email.trim().toLowerCase();
     const hmac = emailLookupHash(emailNorm);
     const user = await User.findOne({
       $or: [{ emailHmac: hmac }, { email: emailNorm }],
     }).select("+password");
+
+    // Locked accounts are refused before any password work.
+    if (user?.lockUntil && user.lockUntil.getTime() > Date.now()) {
+      await audit("login.locked", { actor: user._id.toString(), meta: {} });
+      return res.status(429).json({
+        message: "Too many failed login attempts. Please try again later.",
+      });
+    }
+
     if (!user) {
-      // uniform error for unknown email OR wrong password (no user enumeration)
+      // Same bcrypt cost as a real check → no timing oracle for unknown emails.
+      await bcrypt.compare(password, getDummyPasswordHash());
       await audit("login.failed", { meta: { reason: "unknown-email" } });
       return res.status(401).json({ message: "Invalid email or password" });
     }
 
     const isPasswordCorrect = await user.matchPassword(password);
     if (!isPasswordCorrect) {
+      const attempts = (user.failedLoginAttempts ?? 0) + 1;
+      const lockUpdate =
+        attempts >= LOGIN_MAX_ATTEMPTS
+          ? { $set: { failedLoginAttempts: 0, lockUntil: new Date(Date.now() + LOGIN_LOCK_MS) } }
+          : { $set: { failedLoginAttempts: attempts } };
+      await User.updateOne({ _id: user._id }, lockUpdate);
       await audit("login.failed", { actor: user._id.toString(), meta: { reason: "bad-password" } });
       return res.status(401).json({ message: "Invalid email or password" }); // uniform
     }
 
+    if (user.emailVerified === false) {
+      await audit("login.unverified", { actor: user._id.toString(), meta: {} });
+      return res.status(403).json({
+        message: "Please verify your email before signing in.",
+        code: "EMAIL_NOT_VERIFIED",
+      });
+    }
+
+    const now = new Date();
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { isOnline: true, lastSeen: now, failedLoginAttempts: 0, lockUntil: null } }
+    );
     user.isOnline = true;
-    user.lastSeen = new Date();
-    await user.save();
+    user.lastSeen = now;
+    user.failedLoginAttempts = 0;
+    user.lockUntil = null;
 
-    const token = signSessionToken(user._id);
-
+    const token = signSessionToken(user._id, user.tokenVersion ?? 0);
     res.cookie("jwt", token, authCookieSettings());
 
     try {
@@ -180,7 +355,7 @@ export async function login(req, res) {
 
     return res.status(200).json({ success: true, user: toSafeUser(user) });
   } catch (error) {
-    console.log("Error in login controller", error.message);
+    console.log("Error in login controller", error?.message || error);
     return res.status(500).json({ message: "Internal Server Error" });
   }
 }
@@ -188,50 +363,74 @@ export async function login(req, res) {
 export async function logout(req, res) {
   try {
     if (req.user) {
-      req.user.isOnline = false;
-      req.user.lastSeen = new Date();
-      await req.user.save();
+      // Bumping tokenVersion revokes every outstanding JWT for this user.
+      await User.updateOne(
+        { _id: req.user._id },
+        {
+          $set: { isOnline: false, lastSeen: new Date() },
+          $inc: { tokenVersion: 1 },
+        }
+      );
       await audit("logout", { actor: req.user._id.toString(), meta: {} });
     }
   } catch (error) {
-    console.log("Error in logout:", error.message);
+    console.log("Error in logout:", error?.message || error);
   }
-  res.clearCookie("jwt");
+  const cookie = authCookieSettings();
+  res.clearCookie("jwt", {
+    httpOnly: cookie.httpOnly,
+    sameSite: cookie.sameSite,
+    secure: cookie.secure,
+    path: cookie.path,
+  });
   return res.status(200).json({ success: true, message: "Logout successful" });
 }
 
 export async function onboard(req, res) {
   try {
     const userId = req.user._id;
+    const { fullName, bio, nativeLanguage, learningLanguage, location, profilePic } =
+      req.body || {};
 
-    const { fullName, bio, nativeLanguage, learningLanguage, location } = req.body;
+    const fieldsValid =
+      isNonEmptyString(fullName, { max: 80 }) &&
+      isNonEmptyString(bio, { max: 500 }) &&
+      isNonEmptyString(nativeLanguage, { max: 50 }) &&
+      isNonEmptyString(learningLanguage, { max: 50 }) &&
+      isNonEmptyString(location, { max: 100 });
 
-    if (!fullName || !bio || !nativeLanguage || !learningLanguage || !location) {
+    if (!fieldsValid) {
       return res.status(400).json({
         message: "All fields are required",
         missingFields: [
-          !fullName && "fullName",
-          !bio && "bio",
-          !nativeLanguage && "nativeLanguage",
-          !learningLanguage && "learningLanguage",
-          !location && "location",
+          !isNonEmptyString(fullName, { max: 80 }) && "fullName",
+          !isNonEmptyString(bio, { max: 500 }) && "bio",
+          !isNonEmptyString(nativeLanguage, { max: 50 }) && "nativeLanguage",
+          !isNonEmptyString(learningLanguage, { max: 50 }) && "learningLanguage",
+          !isNonEmptyString(location, { max: 100 }) && "location",
         ].filter(Boolean),
       });
     }
 
-    const updatedUser = await User.findByIdAndUpdate(
-      userId,
-      {
-        fullName,
-        bioEnc: sealField("bio", bio),
-        locationEnc: sealField("location", location),
-        nativeLanguage,
-        learningLanguage,
-        profilePic: req.body.profilePic ?? undefined,
-        isOnboarded: true,
-      },
-      { new: true, runValidators: true }
-    );
+    const update = {
+      fullName: fullName.trim(),
+      bioEnc: sealField("bio", bio.trim()),
+      locationEnc: sealField("location", location.trim()),
+      nativeLanguage: nativeLanguage.trim(),
+      learningLanguage: learningLanguage.trim(),
+      isOnboarded: true,
+    };
+
+    if (profilePic !== undefined) {
+      const pic = sanitizeProfilePic(profilePic, req);
+      if (!pic.ok) return res.status(400).json({ message: "Invalid profile picture" });
+      update.profilePic = pic.value;
+    }
+
+    const updatedUser = await User.findByIdAndUpdate(userId, update, {
+      new: true,
+      runValidators: true,
+    });
 
     if (!updatedUser) return res.status(404).json({ message: "User not found" });
 
@@ -252,7 +451,7 @@ export async function onboard(req, res) {
 
     return res.status(200).json({ success: true, user: toSafeUser(updatedUser) });
   } catch (error) {
-    console.error("Onboarding error:", error);
+    console.error("Onboarding error:", error?.message || error);
     return res.status(500).json({ message: "Internal Server Error" });
   }
 }
@@ -267,7 +466,7 @@ export async function updateNotificationPrefs(req, res) {
     const updated = await User.findById(req.user._id);
     return res.status(200).json({ success: true, user: toSafeUser(updated) });
   } catch (error) {
-    console.error("Error updating notification prefs:", error);
+    console.error("Error updating notification prefs:", error?.message || error);
     return res.status(500).json({ message: "Internal Server Error" });
   }
 }
@@ -275,21 +474,58 @@ export async function updateNotificationPrefs(req, res) {
 export async function updateProfile(req, res) {
   try {
     const userId = req.user._id;
-    const { fullName, bio, nativeLanguage, learningLanguage, location, profilePic, currentPassword, newPassword } = req.body;
+    const {
+      fullName,
+      bio,
+      nativeLanguage,
+      learningLanguage,
+      location,
+      profilePic,
+      currentPassword,
+      newPassword,
+    } = req.body || {};
+
+    // Strict type validation — objects/arrays are never coerced.
+    if (fullName !== undefined && !isNonEmptyString(fullName, { max: 80 })) {
+      return res.status(400).json({ message: "Invalid full name" });
+    }
+    if (bio !== undefined && !isString(bio, { max: 500 })) {
+      return res.status(400).json({ message: "Invalid bio" });
+    }
+    if (location !== undefined && !isString(location, { max: 100 })) {
+      return res.status(400).json({ message: "Invalid location" });
+    }
+    if (nativeLanguage !== undefined && !isNonEmptyString(nativeLanguage, { max: 50 })) {
+      return res.status(400).json({ message: "Invalid native language" });
+    }
+    if (learningLanguage !== undefined && !isNonEmptyString(learningLanguage, { max: 50 })) {
+      return res.status(400).json({ message: "Invalid learning language" });
+    }
+    if (profilePic !== undefined) {
+      const pic = sanitizeProfilePic(profilePic, req);
+      if (!pic.ok) return res.status(400).json({ message: "Invalid profile picture" });
+      req.body.profilePic = pic.value;
+    }
+    if (currentPassword !== undefined && !isString(currentPassword, { max: 128 })) {
+      return res.status(400).json({ message: "Current password is required" });
+    }
+    if (newPassword !== undefined && !isString(newPassword, { max: 128 })) {
+      return res.status(400).json({ message: "Invalid new password" });
+    }
 
     const user = await User.findById(userId).select("+password");
-
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    if (fullName !== undefined) user.fullName = fullName;
-    if (nativeLanguage !== undefined) user.nativeLanguage = nativeLanguage;
-    if (learningLanguage !== undefined) user.learningLanguage = learningLanguage;
+    if (fullName !== undefined) user.fullName = fullName.trim();
+    if (nativeLanguage !== undefined) user.nativeLanguage = nativeLanguage.trim();
+    if (learningLanguage !== undefined) user.learningLanguage = learningLanguage.trim();
 
     // sensitive fields stay encrypted at rest
     if (bio !== undefined) user.bioEnc = sealField("bio", bio);
     if (location !== undefined) user.locationEnc = sealField("location", location);
-    if (profilePic !== undefined) user.profilePic = profilePic;
+    if (profilePic !== undefined) user.profilePic = req.body.profilePic;
 
+    let passwordChanged = false;
     if (newPassword) {
       if (!currentPassword) {
         return res.status(400).json({ message: "Current password is required" });
@@ -308,9 +544,16 @@ export async function updateProfile(req, res) {
         return res.status(400).json({ message: "Current password is incorrect" });
       }
       user.password = newPassword;
+      // Revoke all old sessions; a fresh cookie is issued below.
+      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+      passwordChanged = true;
     }
 
     await user.save();
+
+    if (passwordChanged) {
+      res.cookie("jwt", signSessionToken(user._id, user.tokenVersion ?? 0), authCookieSettings());
+    }
 
     try {
       await upsertStreamUser({
@@ -322,7 +565,7 @@ export async function updateProfile(req, res) {
       console.log("Error updating Stream user:", streamError.message);
     }
 
-    if (newPassword) {
+    if (passwordChanged) {
       await audit("profile.password-changed", { actor: user._id.toString(), meta: {} });
     }
     await audit("profile.updated", { actor: user._id.toString(), meta: {} });
@@ -330,7 +573,7 @@ export async function updateProfile(req, res) {
     const updatedUser = await User.findById(userId);
     return res.status(200).json({ success: true, user: toSafeUser(updatedUser) });
   } catch (error) {
-    console.error("Error updating profile:", error);
+    console.error("Error updating profile:", error?.message || error);
     return res.status(500).json({ message: "Internal Server Error" });
   }
 }

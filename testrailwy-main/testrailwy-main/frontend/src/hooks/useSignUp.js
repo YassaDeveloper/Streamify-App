@@ -8,9 +8,11 @@ const useSignUp = () => {
 
   const { mutate, isPending, error } = useMutation({
     mutationFn: signup,
-    onSuccess: () => {
-      toast.success("Account created successfully. Please sign in.");
-      navigate("/login", { replace: true });
+    onSuccess: (data) => {
+      toast.success(
+        data?.message || "Account created. Check your email to verify your address."
+      );
+      navigate("/verify-email", { replace: true });
     },
   });
 

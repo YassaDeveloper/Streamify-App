@@ -5,6 +5,16 @@ export const signup = async (signupData) => {
   return response.data;
 };
 
+export const verifyEmail = async (token) => {
+  const response = await axiosInstance.post("/auth/verify-email", { token });
+  return response.data;
+};
+
+export const resendVerification = async (email) => {
+  const response = await axiosInstance.post("/auth/resend-verification", { email });
+  return response.data;
+};
+
 export const login = async (loginData) => {
   const response = await axiosInstance.post("/auth/login", loginData);
   return response.data;
@@ -34,8 +44,8 @@ export async function getUserFriends() {
   return response.data;
 }
 
-export async function getRecommendedUsers() {
-  const response = await axiosInstance.get("/users");
+export async function getRecommendedUsers(q) {
+  const response = await axiosInstance.get("/users", { params: { q } });
   return response.data;
 }
 

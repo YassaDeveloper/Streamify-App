@@ -20,9 +20,10 @@ function now() {
  * @param {number} opts.windowMs  refill window
  * @param {number} opts.max       tokens per window (max burst size)
  * @param {string} opts.name      rule id (for logs & headers)
- * @param {number} [opts.skipFraction]  0..1 — allow sample skipping? no, 0.
+ * @param {(req: import("express").Request) => string} [opts.keyGenerator]
+ *        optional custom bucket key (defaults to the client IP)
  */
-export function createRateLimiter({ windowMs = 60_000, max = 120, name = "generic" } = {}) {
+export function createRateLimiter({ windowMs = 60_000, max = 120, name = "generic", keyGenerator } = {}) {
   const refillRate = max / windowMs; // tokens per ms
   const SWEEP_INTERVAL = 5 * windowMs;
 
@@ -41,7 +42,16 @@ export function createRateLimiter({ windowMs = 60_000, max = 120, name = "generi
     }
 
     const ip = req.ip || req.socket?.remoteAddress || "unknown";
-    const key = `${limiterName}:${ip}`;
+    let subject = ip;
+    if (typeof keyGenerator === "function") {
+      try {
+        const custom = keyGenerator(req);
+        if (typeof custom === "string" && custom.length > 0) subject = custom;
+      } catch {
+        subject = ip;
+      }
+    }
+    const key = `${limiterName}:${subject}`;
     let bucket = buckets.get(key);
     const t = now();
 

@@ -1,11 +1,22 @@
 import express from "express";
-import { login, logout, onboard, signup, updateNotificationPrefs, updateProfile } from "../controllers/auth.controller.js";
+import {
+  login,
+  logout,
+  onboard,
+  resendVerification,
+  signup,
+  updateNotificationPrefs,
+  updateProfile,
+  verifyEmail,
+} from "../controllers/auth.controller.js";
 import { protectRoute } from "../middleware/auth.middleware.js";
 import { upload, saveEncryptedUpload } from "../lib/upload.js";
 
 const router = express.Router();
 
 router.post("/signup", signup);
+router.post("/verify-email", verifyEmail);
+router.post("/resend-verification", resendVerification);
 router.post("/login", login);
 router.post("/logout", protectRoute, logout);
 
@@ -37,7 +48,10 @@ router.post("/upload-profile-pic", protectRoute, (req, res) => {
       const url = `${protocol}://${host}/uploads/${saveEncryptedUpload(req.file)}`;
       res.status(200).json({ success: true, url });
     } catch (error) {
-      console.error("Error uploading profile pic:", error);
+      if (error?.message === "Unsupported image type") {
+        return res.status(400).json({ message: "Only PNG, JPEG or WebP images are allowed" });
+      }
+      console.error("Error uploading profile pic:", error?.message || error);
       res.status(500).json({ message: "Internal Server Error" });
     }
   });

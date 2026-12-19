@@ -3,29 +3,59 @@ import FriendRequest from "../models/FriendRequest.js";
 import { createStreamGroup, getStreamGroupChannel, streamClient } from "../lib/stream.js";
 import { saveEncryptedUpload } from "../lib/upload.js";
 import { emailFriendRequest } from "../lib/emailAlerts.js";
+import { escapeRegex } from "../lib/validation.js";
 
+const USER_SEARCH_MIN = 3;
+const USER_SEARCH_MAX = 80;
+const USER_SEARCH_LIMIT_DEFAULT = 20;
+const USER_SEARCH_LIMIT_MAX = 20;
+
+/**
+ * GET /api/users?q=<name>&limit=20
+ * Directory search. Requires q (at least 3 characters), returns at most 20
+ * minimal public profiles — never the whole user directory, presence data or
+ * public keys.
+ */
 export async function getRecommendedUsers(req, res) {
   try {
-    const currentUserId = req.user.id;
-    const currentUser = req.user;
+    const rawQ = req.query?.q;
+    const q = typeof rawQ === "string" ? rawQ.trim() : "";
+    if (q.length < USER_SEARCH_MIN) {
+      return res.status(400).json({
+        message: `Search query must be at least ${USER_SEARCH_MIN} characters`,
+      });
+    }
+    if (q.length > USER_SEARCH_MAX) {
+      return res.status(400).json({ message: "Search query is too long" });
+    }
 
-    const recommendedUsers = await User.find({
+    const parsedLimit = Number.parseInt(String(req.query?.limit ?? USER_SEARCH_LIMIT_DEFAULT), 10);
+    const limit = Math.min(
+      Math.max(Number.isFinite(parsedLimit) ? parsedLimit : USER_SEARCH_LIMIT_DEFAULT, 1),
+      USER_SEARCH_LIMIT_MAX
+    );
+
+    const nameRegex = new RegExp(escapeRegex(q), "i");
+    const users = await User.find({
       $and: [
-        { _id: { $ne: currentUserId } }, //exclude current user
-        { _id: { $nin: currentUser.friends } }, // exclude current user's friends
+        { _id: { $ne: req.user._id } }, // exclude current user
+        { _id: { $nin: req.user.friends || [] } }, // exclude current user's friends
         { isOnboarded: true },
+        { fullName: { $regex: nameRegex } },
       ],
-    });
+    })
+      .select("_id fullName profilePic nativeLanguage learningLanguage")
+      .limit(limit)
+      .lean();
 
-    // strip secrets/encrypted-at-rest blobs; deliver only public profile data
-    res.status(200).json(recommendedUsers.map(toPublicUser));
+    res.status(200).json(users.map(toPublicUser));
   } catch (error) {
-    console.error("Error in getRecommendedUsers controller", error.message);
+    console.error("Error in getRecommendedUsers controller", error?.message || error);
     res.status(500).json({ message: "Internal Server Error" });
   }
 }
 
-/** Public projection of another user (no secrets, no encrypted blobs). */
+/** Minimal public projection of another user (no secrets, presence or keys). */
 export function toPublicUser(doc) {
   const obj = doc?.toObject ? doc.toObject() : doc;
   return {
@@ -34,11 +64,6 @@ export function toPublicUser(doc) {
     profilePic: obj.profilePic,
     nativeLanguage: obj.nativeLanguage,
     learningLanguage: obj.learningLanguage,
-    isOnline: obj.isOnline,
-    lastSeen: obj.lastSeen,
-    isOnboarded: obj.isOnboarded,
-    publicKeys: obj.publicKeys,
-    createdAt: obj.createdAt,
   };
 }
 
@@ -380,6 +405,9 @@ export async function uploadGroupImage(req, res) {
 
     res.status(200).json({ success: true, url });
   } catch (error) {
+    if (error?.message === "Unsupported image type") {
+      return res.status(400).json({ message: "Only PNG, JPEG or WebP images are allowed" });
+    }
     console.error("Error in uploadGroupImage controller", error.message);
     res.status(500).json({ message: "Internal Server Error" });
   }

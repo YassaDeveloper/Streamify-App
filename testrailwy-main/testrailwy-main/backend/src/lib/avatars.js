@@ -14,14 +14,21 @@ function hashSeed(seed) {
   return Math.abs(Number(seed) || 0);
 }
 
+function escapeXml(value) {
+  return String(value).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+  );
+}
+
 export function generateAvatar(name, seed = Date.now()) {
-  const initials = (name || "U")
+  const rawInitials = (name || "U")
     .trim()
     .split(/\s+/)
     .map((w) => w[0])
     .join("")
     .slice(0, 2)
-    .toUpperCase() || "U";
+    .toUpperCase();
+  const initials = escapeXml(rawInitials || "U");
 
   const color = palette[hashSeed(seed) % palette.length];
 

@@ -69,6 +69,27 @@ You can turn these emails off in Settings → Notifications.<br/>
 const button = (href, ar, en) =>
   `<p><a href="${href}" style="display:inline-block;background:#6366F1;color:#fff;text-decoration:none;padding:10px 22px;border-radius:8px;font-weight:bold">${ar} / ${en}</a></p>`;
 
+const escapeHtml = (value) =>
+  String(value ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+  );
+
+export async function sendVerificationEmail(to, name, token) {
+  const url = `${appUrl()}/verify-email?token=${encodeURIComponent(token)}`;
+  const safeName = escapeHtml(name);
+  return sendMail({
+    to,
+    subject: "تأكيد بريدك الإلكتروني على Streamify / Verify your Streamify email",
+    text: `مرحباً ${name}، أكد بريدك الإلكتروني من الرابط التالي (صالح 24 ساعة): ${url}\nHi ${name}, verify your email with this link (valid for 24 hours): ${url}`,
+    html: layout(
+      `<div dir="rtl" style="text-align:right"><p>مرحباً ${safeName}،</p><p>اضغط على الزر لتأكيد بريدك الإلكتروني. الرابط صالح لمدة 24 ساعة.</p></div>
+       <hr style="border:none;border-top:1px solid #e5e7eb"/>
+       <div dir="ltr" style="text-align:left"><p>Hi ${safeName},</p><p>Click the button to verify your email address. This link is valid for 24 hours.</p></div>
+       ${button(url, "تأكيد البريد", "Verify email")}`
+    ),
+  });
+}
+
 export async function sendUnreadMessagesEmail(to, name, count) {
   const url = appUrl();
   const n = count > 0 ? count : null;

@@ -7,7 +7,7 @@ import {
   sendFriendRequest,
 } from "../lib/api";
 import { Link } from "react-router";
-import { CheckCircleIcon, MapPinIcon, UserPlusIcon, UsersIcon } from "lucide-react";
+import { CheckCircleIcon, SearchIcon, UserPlusIcon, UsersIcon } from "lucide-react";
 
 import { capitialize } from "../lib/utils";
 
@@ -15,19 +15,27 @@ import FriendCard, { getLanguageFlag } from "../components/FriendCard";
 import NoFriendsFound from "../components/NoFriendsFound";
 import { useT } from "../i18n";
 
+const SEARCH_MIN_LENGTH = 3;
+
 const HomePage = () => {
   const t = useT();
   const queryClient = useQueryClient();
   const [outgoingRequestsIds, setOutgoingRequestsIds] = useState(new Set());
+  const [search, setSearch] = useState("");
+  const trimmedSearch = search.trim();
+  const canSearch = trimmedSearch.length >= SEARCH_MIN_LENGTH;
 
   const { data: friends = [], isLoading: loadingFriends } = useQuery({
     queryKey: ["friends"],
     queryFn: getUserFriends,
   });
 
+  // Directory search: the API requires a query of at least 3 characters
+  // and returns at most 20 minimal profiles.
   const { data: recommendedUsers = [], isLoading: loadingUsers } = useQuery({
-    queryKey: ["users"],
-    queryFn: getRecommendedUsers,
+    queryKey: ["users", trimmedSearch],
+    queryFn: () => getRecommendedUsers(trimmedSearch),
+    enabled: canSearch,
   });
 
   const { data: outgoingFriendReqs } = useQuery({
@@ -81,21 +89,40 @@ const HomePage = () => {
               <div>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">{t("Meet New Learners")}</h2>
                 <p className="opacity-70">
-                  {t("Discover perfect language exchange partners based on your profile")}
+                  {t("Search for language exchange partners by name")}
                 </p>
               </div>
             </div>
+
+            <div className="relative mt-4 max-w-md">
+              <SearchIcon className="size-4 absolute start-3 top-1/2 -translate-y-1/2 opacity-60" />
+              <input
+                type="search"
+                className="input input-bordered w-full ps-9"
+                placeholder={t("Search users by name (at least 3 characters)")}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                maxLength={80}
+              />
+            </div>
           </div>
 
-          {loadingUsers ? (
+          {!canSearch ? (
+            <div className="card bg-base-200 p-6 text-center">
+              <h3 className="font-semibold text-lg mb-2">{t("Find language partners")}</h3>
+              <p className="text-base-content opacity-70">
+                {t("Type at least 3 characters to search for users.")}
+              </p>
+            </div>
+          ) : loadingUsers ? (
             <div className="flex justify-center py-12">
               <span className="loading loading-spinner loading-lg" />
             </div>
           ) : recommendedUsers.length === 0 ? (
             <div className="card bg-base-200 p-6 text-center">
-              <h3 className="font-semibold text-lg mb-2">{t("No recommendations available")}</h3>
+              <h3 className="font-semibold text-lg mb-2">{t("No users found")}</h3>
               <p className="text-base-content opacity-70">
-                {t("Check back later for new language partners!")}
+                {t("Try a different name.")}
               </p>
             </div>
           ) : (
@@ -116,12 +143,6 @@ const HomePage = () => {
 
                         <div>
                           <h3 className="font-semibold text-lg">{user.fullName}</h3>
-                          {user.location && (
-                            <div className="flex items-center text-xs opacity-70 mt-1">
-                              <MapPinIcon className="size-3 me-1" />
-                              {user.location}
-                            </div>
-                          )}
                         </div>
                       </div>
 
@@ -136,8 +157,6 @@ const HomePage = () => {
                           {t("Learning:")} {capitialize(user.learningLanguage)}
                         </span>
                       </div>
-
-                      {user.bio && <p className="text-sm opacity-70">{user.bio}</p>}
 
                       {/* Action button */}
                       <button

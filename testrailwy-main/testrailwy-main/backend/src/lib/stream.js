@@ -51,9 +51,10 @@ export const upsertStreamUser = async (userData) => {
 
 export const generateStreamToken = (userId) => {
   try {
-    // ensure userId is a string
+    // ensure userId is a string; token expires after 1 hour
     const userIdStr = userId.toString();
-    return streamClient.createToken(userIdStr);
+    const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
+    return streamClient.createToken(userIdStr, expiresAt);
   } catch (error) {
     console.error("Error generating Stream token:", error);
   }

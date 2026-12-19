@@ -99,8 +99,34 @@ const authLimiter = createRateLimiter({
   max: 40, // generous for humans, hostile to credential-stuffing bots
   name: "auth",
 });
+// Per-IP + email login limiter — slows password guessing against one account
+// from one address without locking out unrelated users.
+const loginLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  max: 10,
+  name: "login",
+  keyGenerator: (req) => {
+    const ip = req.ip || req.socket?.remoteAddress || "unknown";
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase().slice(0, 254) : "";
+    return `${ip}|${email}`;
+  },
+});
+const signupLimiter = createRateLimiter({
+  windowMs: 10 * 60_000,
+  max: 5,
+  name: "signup",
+});
+const verifyLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  max: 20,
+  name: "verify-email",
+});
 app.use("/api", globalLimiter);
 app.use("/api/auth", authLimiter);
+app.use("/api/auth/login", loginLimiter);
+app.use("/api/auth/signup", signupLimiter);
+app.use("/api/auth/verify-email", verifyLimiter);
+app.use("/api/auth/resend-verification", verifyLimiter);
 
 /* ---------------------------------- routes ---------------------------------- */
 app.use("/api/auth", authRoutes);
@@ -127,12 +153,22 @@ if (process.env.NODE_ENV === "production") {
   });
 }
 
-// Global error handler — prevents unhandled controller exceptions from crashing the process
+// Global error handler — prevents unhandled controller exceptions from crashing the process.
+// Never leaks parser internals, stack traces or raw error messages to clients.
 app.use((err, _req, res, _next) => {
-  console.error("[server error]:", err?.message || err);
-  if (!res.headersSent) {
-    res.status(err?.status || 500).json({ message: err?.message || "Internal Server Error" });
+  if (res.headersSent) return;
+  if (err?.type === "entity.parse.failed" || (err instanceof SyntaxError && err?.status === 400)) {
+    return res.status(400).json({ message: "Invalid request body" });
   }
+  if (err?.type === "entity.too.large") {
+    return res.status(413).json({ message: "Request body too large" });
+  }
+  const status = Number(err?.status || err?.statusCode) || 500;
+  if (status >= 400 && status < 500) {
+    return res.status(status).json({ message: "Invalid request" });
+  }
+  console.error("[server error]:", err?.message || err);
+  return res.status(500).json({ message: "Internal Server Error" });
 });
 
 /* ------------------------------ transport setup ------------------------------ */

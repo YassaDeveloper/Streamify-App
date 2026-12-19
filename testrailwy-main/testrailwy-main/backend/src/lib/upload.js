@@ -16,6 +16,7 @@ import fs from "fs";
 import path from "path";
 import { encryptFileBuffer, readEncryptedFile } from "./crypto/dbcrypto.js";
 import { sha256Hex } from "./crypto/core.js";
+import { sniffImageType } from "./profilePic.js";
 
 const UPLOAD_DIR = "uploads";
 
@@ -25,22 +26,25 @@ export const upload = multer({
   storage: multer.memoryStorage(), // never store plaintext on disk
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const allowedTypes = /jpeg|jpg|png|gif|webp/;
+    const allowedTypes = /jpeg|jpg|png|webp/;
     const ext = allowedTypes.test(path.extname(file.originalname).toLowerCase());
     const mime = allowedTypes.test(file.mimetype);
     if (ext && mime) return cb(null, true);
-    cb(new Error("Only image files are allowed"));
+    cb(new Error("Only PNG, JPEG or WebP images are allowed"));
   },
 });
 
 /** Persist an uploaded buffer encrypted-at-rest; returns the opaque filename. */
 export function saveEncryptedUpload(file) {
+  // Trust the file bytes, not the client-declared extension/MIME.
+  const sniffedMime = sniffImageType(file.buffer);
+  if (!sniffedMime) throw new Error("Unsupported image type");
   const extHex = sha256Hex(String(Date.now()) + "\u0000" + file.originalname + "\u0000" + Math.random()).slice(0, 16);
   const storageName = `${extHex}.e2ee`;
   fs.writeFileSync(
     path.join(UPLOAD_DIR, storageName),
     encryptFileBuffer(file.buffer, {
-      mime: file.mimetype,
+      mime: sniffedMime,
       name: path.basename(file.originalname),
     })
   );

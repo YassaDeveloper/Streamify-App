@@ -24,6 +24,34 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    /** Email ownership is proven through a one-time link before any session. */
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    emailVerifyTokenHash: {
+      type: String,
+      default: "",
+      select: false,
+    },
+    emailVerifyExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    /** Session counter: bumping it invalidates every issued JWT. */
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    failedLoginAttempts: {
+      type: Number,
+      default: 0,
+    },
+    lockUntil: {
+      type: Date,
+      default: null,
+    },
     password: {
       type: String,
       required: true,
@@ -43,6 +71,7 @@ const userSchema = new mongoose.Schema(
     profilePic: {
       type: String,
       default: "",
+      maxlength: 4000000,
     },
     nativeLanguage: {
       type: String,
