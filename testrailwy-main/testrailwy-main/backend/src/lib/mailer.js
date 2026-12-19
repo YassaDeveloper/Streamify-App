@@ -1,8 +1,9 @@
 /**
  * Minimal transactional mailer.
  *  1. RESEND_API_KEY  → Resend HTTPS API (works on hosts that block SMTP)
- *  2. SMTP_HOST (+ SMTP_PORT/SMTP_USER/SMTP_PASS) → nodemailer
- *  3. neither → email alerts are skipped (logged once), nothing breaks.
+ *  2. BREVO_API_KEY   → Brevo HTTPS API (works on hosts that block SMTP)
+ *  3. SMTP_HOST (+ SMTP_PORT/SMTP_USER/SMTP_PASS) → nodemailer
+ *  4. none → email alerts are skipped (logged once), nothing breaks.
  * MAIL_FROM = sender, e.g. "Streamify <no-reply@yourdomain.com>".
  * Emails never contain message content (chats are end-to-end encrypted).
  */
@@ -14,7 +15,14 @@ export const appUrl = () =>
     (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : "") ||
     "https://streamify-app-production.up.railway.app").replace(/\/$/, "");
 
-export const mailEnabled = () => Boolean(process.env.RESEND_API_KEY || process.env.SMTP_HOST);
+export const mailEnabled = () =>
+  Boolean(process.env.RESEND_API_KEY || process.env.BREVO_API_KEY || process.env.SMTP_HOST);
+
+const parseSender = (from) => {
+  const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(String(from || ""));
+  if (m) return { name: m[1] || "Streamify", email: m[2].trim() };
+  return { name: "Streamify", email: String(from || "").trim() };
+};
 
 export async function sendMail({ to, subject, html, text }) {
   const from = process.env.MAIL_FROM || process.env.SMTP_FROM || "Streamify <onboarding@resend.dev>";
@@ -29,6 +37,25 @@ export async function sendMail({ to, subject, html, text }) {
         body: JSON.stringify({ from, to: [to], subject, html, text }),
       });
       if (!res.ok) throw new Error(`Resend ${res.status}`);
+      return true;
+    }
+    if (process.env.BREVO_API_KEY) {
+      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": process.env.BREVO_API_KEY,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          sender: parseSender(from),
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+          textContent: text,
+        }),
+      });
+      if (!res.ok) throw new Error(`Brevo ${res.status}`);
       return true;
     }
     if (process.env.SMTP_HOST) {
@@ -49,7 +76,7 @@ export async function sendMail({ to, subject, html, text }) {
     }
     if (!warned) {
       warned = true;
-      console.log("[mail] No RESEND_API_KEY / SMTP_HOST configured — email alerts are disabled.");
+      console.log("[mail] No RESEND_API_KEY / BREVO_API_KEY / SMTP_HOST configured — email alerts are disabled.");
     }
     return false;
   } catch (error) {
