@@ -41,6 +41,37 @@ function post(port, path, headers = {}) {
   });
 }
 
+test("rate limiter: Railway two-hop chain resolves the real client IP, not the edge node", async () => {
+  const app = express();
+  app.set("trust proxy", 2);
+  app.use(createRateLimiter({ windowMs: 60_000, max: 3, name: "test-railway" }));
+  app.post("/login", (_req, res) => res.status(401).json({ message: "bad" }));
+  const server = await listen(app);
+  const port = server.address().port;
+  try {
+    // XFF = "<real client>, <edge node>". The edge node may change between
+    // requests; the bucket must follow the real client address.
+    const chain = [
+      "203.0.113.10, 10.0.0.5",
+      "203.0.113.10, 10.0.0.6",
+      "203.0.113.10, 10.0.0.7",
+    ];
+    const statuses = [];
+    for (const xff of chain) statuses.push(await post(port, "/login", { "X-Forwarded-For": xff }));
+    assert.deepEqual(statuses, [401, 401, 401]);
+
+    // A client-supplied left-most entry cannot reset or evade the bucket.
+    assert.equal(
+      await post(port, "/login", { "X-Forwarded-For": "198.51.100.99, 203.0.113.10, 10.0.0.8" }),
+      429
+    );
+    // Another real client keeps its own bucket.
+    assert.equal(await post(port, "/login", { "X-Forwarded-For": "203.0.113.11, 10.0.0.8" }), 401);
+  } finally {
+    server.close();
+  }
+});
+
 test("rate limiter: behind a trusted proxy, buckets follow the client XFF address", async () => {
   const app = express();
   app.set("trust proxy", 1);

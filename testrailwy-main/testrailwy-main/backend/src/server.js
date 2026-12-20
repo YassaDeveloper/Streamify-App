@@ -72,21 +72,33 @@ app.use(express.json({ limit: "256kb" })); // tight body cap → anti-DoS
 app.use(cookieParser());
 
 /* --------------------------- security middleware ---------------------------- */
-// Behind a managed reverse proxy (Railway, Render, nginx) the socket peer is
-// the proxy, so `req.ip` would otherwise be the proxy's address (or a rotating
-// pool of proxy addresses) and the per-IP rate limiters would never fill a
-// bucket. Production runs behind the platform edge by default, so trust
-// exactly one hop unless TRUST_PROXY overrides it:
-//   unset + production  -> 1 hop (managed reverse proxy)
-//   TRUST_PROXY=1|true  -> 1 hop
+// Behind a managed reverse proxy (Railway/Hikari, Render, nginx) the socket
+// peer is the proxy, so `req.ip` would otherwise be the proxy's address.
+// Railway's edge adds TWO hops: the socket peer plus one internal edge address
+// in X-Forwarded-For. Trusting only one hop resolved `req.ip` to the edge node
+// (rate-limit buckets were per-node and rotated between cdg1 nodes, giving a
+// 2x budget and cross-user collisions). Trusting two hops resolves the real
+// client address while ignoring client-supplied entries further left:
+//   unset + production  -> 2 hops (Railway edge)
+//   TRUST_PROXY=1|true  -> 1 hop (single reverse proxy)
 //   TRUST_PROXY=0|false -> disabled (directly exposed production server)
-const TRUST_PROXY = String(process.env.TRUST_PROXY ?? "").trim().toLowerCase();
-const trustProxyEnabled =
-  TRUST_PROXY === "1" ||
-  TRUST_PROXY === "true" ||
-  (TRUST_PROXY === "" && process.env.NODE_ENV === "production");
-if (trustProxyEnabled) {
-  app.set("trust proxy", 1);
+//   TRUST_PROXY=2       -> 2 hops (explicit)
+//   TRUST_PROXY=loopback,linklocal,uniquelocal -> Express subnet list
+const TRUST_PROXY_RAW = String(process.env.TRUST_PROXY ?? "").trim();
+let trustProxy = false;
+if (TRUST_PROXY_RAW === "") {
+  trustProxy = process.env.NODE_ENV === "production" ? 2 : false;
+} else if (TRUST_PROXY_RAW === "0" || TRUST_PROXY_RAW.toLowerCase() === "false") {
+  trustProxy = false;
+} else if (TRUST_PROXY_RAW.toLowerCase() === "true") {
+  trustProxy = true;
+} else if (/^\d+$/.test(TRUST_PROXY_RAW)) {
+  trustProxy = Number(TRUST_PROXY_RAW);
+} else {
+  trustProxy = TRUST_PROXY_RAW;
+}
+if (trustProxy !== false) {
+  app.set("trust proxy", trustProxy);
 }
 app.disable("x-powered-by");
 app.use(securityHeaders());
