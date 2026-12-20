@@ -406,10 +406,13 @@ export async function resendVerification(req, res) {
     // Always issued, so the response never reveals whether the account exists.
     const watch = newVerificationToken();
 
-    if (user && user.emailVerified === false) {
+    // `emailVerified !== true` also matches legacy documents that predate the
+    // field (Mongoose hydrates them as false, but the stored document has no
+    // field, so a query for `emailVerified: false` would not match them).
+    if (user && user.emailVerified !== true) {
       const verification = newVerificationToken();
       await User.updateOne(
-        { _id: user._id, emailVerified: false },
+        { _id: user._id, emailVerified: { $ne: true } },
         {
           $set: {
             emailVerifyTokenHash: verification.hash,
