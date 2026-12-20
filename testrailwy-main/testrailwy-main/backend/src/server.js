@@ -44,6 +44,8 @@ import { streamWebhook } from "./lib/emailAlerts.js";
 const app = express();
 const PORT = process.env.PORT || 5001;
 const HOST = process.env.HOST || "0.0.0.0";
+app.disable("x-powered-by");
+app.use(securityHeaders());
 // TLS policy: "always" forces it even in dev; default = on in production only;
 // "off" disables it entirely (never recommended outside throwaway test boxes).
 const TLS_ENABLED =
@@ -106,8 +108,6 @@ if (TRUST_PROXY_RAW === "") {
 if (trustProxy !== false) {
   app.set("trust proxy", trustProxy);
 }
-app.disable("x-powered-by");
-app.use(securityHeaders());
 app.use(makeRequestTimeout(45_000));
 app.use("/api", apiNoCache);
 
