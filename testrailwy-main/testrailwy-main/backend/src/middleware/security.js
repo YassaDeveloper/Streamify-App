@@ -1,24 +1,25 @@
 /**
  * ============================================================================
- *  Streamify — HTTP Security Headers & TLS Awareness (helmet-equivalent)
+ *  Streamify — HTTP Security Headers (helmet-equivalent)
  * ============================================================================
  *  Sets a hardened header set on every response:
- *    - HSTS (only when serving over TLS)
+ *    - HSTS (always — TLS may be terminated by the edge proxy, e.g. Railway,
+ *      while this process only sees plain HTTP from the proxy)
  *    - X-Content-Type-Options, X-Frame-Options, Referrer-Policy,
  *      Permissions-Policy, COOP/CORP, cache hygiene & nostore for APIs
- *    - CSP in production (strict, no PNG/inline script capability beyond what
- *      the built bundle itself needs)
+ *    - CSP in every environment (strict; protects the SPA served by this
+ *      process even when TLS ends at the proxy)
  *  This complements — never replaces — TLS + cookies' httpOnly/sameSite.
  * ============================================================================
  */
 
-export function securityHeaders({ tlsEnabled = false } = {}) {
+export function securityHeaders() {
   const csp = [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: blob https:",
-    "media-src 'self' blob: blob https:",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' blob: https:",
     "connect-src 'self' wss: https:",
     "worker-src 'self' blob:",
     "font-src 'self' data:",
@@ -40,15 +41,15 @@ export function securityHeaders({ tlsEnabled = false } = {}) {
     res.setHeader("Cross-Origin-Resource-Policy", "same-site");
     res.setHeader("X-DNS-Prefetch-Control", "off");
 
-    if (tlsEnabled) {
-      res.setHeader(
-        "Strict-Transport-Security",
-        "max-age=15552000; includeSubDomains"
-      );
-      if (process.env.NODE_ENV === "production") {
-        res.setHeader("Content-Security-Policy", csp);
-      }
-    }
+    // Edge proxies (Railway, etc.) terminate TLS and forward HTTP to this
+    // process, so these must not depend on the app's own TLS listener.
+    // Browsers ignore HSTS when it arrives over plain HTTP, so sending it
+    // unconditionally is safe for local development too.
+    res.setHeader(
+      "Strict-Transport-Security",
+      "max-age=15552000; includeSubDomains"
+    );
+    res.setHeader("Content-Security-Policy", csp);
 
     next();
   };

@@ -31,6 +31,7 @@ import uploadsRoutes from "./routes/uploads.route.js";
 import { connectDB } from "./lib/db.js";
 import { loadMasterKey, loadJwtKeyPair, loadTlsBundle, tlsCertFingerprint } from "./lib/crypto/keys.js";
 import { securityHeaders, apiNoCache, makeRequestTimeout } from "./middleware/security.js";
+import { csrfOriginGuard, allowedOriginsFromEnv } from "./middleware/csrf.js";
 import { createRateLimiter } from "./middleware/rateLimiter.js";
 import { audit } from "./lib/audit.js";
 import { streamWebhook } from "./lib/emailAlerts.js";
@@ -47,12 +48,7 @@ const TLS_ENABLED =
 const __dirname = path.resolve();
 
 /* ------------------------- CORS (least-privilege origins) ------------------- */
-const allowedOrigins = String(
-  process.env.CORS_ORIGIN || "http://localhost:5173,http://localhost:8888"
-)
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = allowedOriginsFromEnv();
 
 app.use(
   cors({
@@ -84,9 +80,13 @@ if (TRUST_PROXY === "1" || TRUST_PROXY === "true") {
   app.set("trust proxy", 1);
 }
 app.disable("x-powered-by");
-app.use(securityHeaders({ tlsEnabled: TLS_ENABLED }));
+app.use(securityHeaders());
 app.use(makeRequestTimeout(45_000));
 app.use("/api", apiNoCache);
+
+/* CSRF: reject forged cross-site Origin/Referer on every mutating /api call.
+   Covers logout, profile, onboarding, notification-prefs, users, chat, crypto. */
+app.use(csrfOriginGuard({ allowedOrigins }));
 
 /* ------------------------------ rate limiting ------------------------------- */
 const globalLimiter = createRateLimiter({
