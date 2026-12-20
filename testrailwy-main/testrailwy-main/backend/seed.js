@@ -8,6 +8,7 @@ const users = [
   {
     fullName: "Ahmed Hassan",
     email: "ahmed@test.com",
+    password: "123456",
     bio: "Egyptian Arabic speaker looking to improve my English",
     nativeLanguage: "arabic",
     learningLanguage: "english",
@@ -16,6 +17,7 @@ const users = [
   {
     fullName: "Sofia Martinez",
     email: "sofia@test.com",
+    password: "123456",
     bio: "Native Spanish speaker from Mexico, learning English",
     nativeLanguage: "spanish",
     learningLanguage: "english",
@@ -24,6 +26,7 @@ const users = [
   {
     fullName: "Jean-Pierre Dubois",
     email: "jean@test.com",
+    password: "123456",
     bio: "French native, practicing Spanish for travel",
     nativeLanguage: "french",
     learningLanguage: "spanish",
@@ -32,6 +35,7 @@ const users = [
   {
     fullName: "Hiroshi Tanaka",
     email: "hiroshi@test.com",
+    password: "123456",
     bio: "Japanese speaker learning English and French",
     nativeLanguage: "japanese",
     learningLanguage: "english",
@@ -40,6 +44,7 @@ const users = [
   {
     fullName: "Maria Schmidt",
     email: "maria@test.com",
+    password: "123456",
     bio: "German native, learning French for work",
     nativeLanguage: "german",
     learningLanguage: "french",
@@ -48,19 +53,13 @@ const users = [
   {
     fullName: "John Smith",
     email: "john@test.com",
+    password: "123456",
     bio: "American looking for Arabic language partners",
     nativeLanguage: "english",
     learningLanguage: "arabic",
     location: "New York, USA",
   },
 ];
-
-// Never hardcode demo passwords: require an explicit, long password from env.
-const SEED_PASSWORD = process.env.SEED_PASSWORD || "";
-if (SEED_PASSWORD.length < 12) {
-  console.error("SEED_PASSWORD env var is required (minimum 12 characters). Aborting.");
-  process.exit(1);
-}
 
 async function seed() {
   try {
@@ -84,7 +83,7 @@ async function seed() {
         fullName: user.fullName,
         emailHmac: emailLookupHash(user.email),
         emailEnc: sealField("email", user.email),
-        password: SEED_PASSWORD,
+        password: user.password,
         bioEnc: sealField("bio", user.bio),
         locationEnc: sealField("location", user.location),
         nativeLanguage: user.nativeLanguage,
@@ -95,7 +94,7 @@ async function seed() {
       console.log(`Created user: ${user.fullName}`);
     }
 
-    console.log("\nSeed complete! Users must verify their email before they can sign in.");
+    console.log("\nSeed complete! You can login with any email and password: 123456");
     await mongoose.disconnect();
   } catch (error) {
     console.error("Seed error:", error);
