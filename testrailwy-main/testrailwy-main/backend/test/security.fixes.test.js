@@ -7,6 +7,7 @@ import {
   createUnknownAccountLockout,
   LOGIN_LOCK_MS,
 } from "../src/lib/accountLockout.js";
+import { sanitizeProfilePic } from "../src/lib/profilePic.js";
 
 function listen(app) {
   return new Promise((resolve) => {
@@ -143,4 +144,18 @@ test("unknown-email lockout stays bounded under many distinct addresses", () => 
   const lockout = createUnknownAccountLockout({ maxEntries: 50 });
   for (let i = 0; i < 200; i++) lockout.recordFailure(`email-${i}`);
   assert.equal(lockout.size(), 50);
+});
+
+test("group image sanitizer rejects arbitrary URLs and accepts app upload paths", () => {
+  const req = { get: (name) => name === "host" ? "streamify.example" : undefined };
+  assert.deepEqual(sanitizeProfilePic("", req), { ok: true, value: "" });
+  assert.equal(sanitizeProfilePic("https://attacker.example/pixel.png", req).ok, false);
+  assert.deepEqual(sanitizeProfilePic("/uploads/0123456789abcdef.e2ee", req), {
+    ok: true,
+    value: "/uploads/0123456789abcdef.e2ee",
+  });
+  assert.equal(
+    sanitizeProfilePic("data:image/svg+xml,%3Csvg%3E%3Cscript%3E1%3C/script%3E%3C/svg%3E", req).ok,
+    false
+  );
 });

@@ -55,6 +55,17 @@ export function securityHeaders() {
   };
 }
 
+/** Return safe JSON errors without forwarding parser internals to clients. */
+export function safeJsonBodyErrors(error, _req, res, next) {
+  if (error?.type === "entity.parse.failed") {
+    return res.status(400).json({ message: "Invalid JSON body" });
+  }
+  if (error?.type === "entity.too.large") {
+    return res.status(413).json({ message: "Request body too large" });
+  }
+  return next(error);
+}
+
 /** Standard API hygiene: no-sniff + no-cache for API responses. */
 export function apiNoCache(_req, res, next) {
   res.setHeader("Cache-Control", "no-store, max-age=0");

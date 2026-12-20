@@ -4,6 +4,7 @@ import { createStreamGroup, getStreamGroupChannel, streamClient } from "../lib/s
 import { saveEncryptedUpload } from "../lib/upload.js";
 import { emailFriendRequest } from "../lib/emailAlerts.js";
 import { escapeRegex } from "../lib/validation.js";
+import { sanitizeProfilePic } from "../lib/profilePic.js";
 
 const USER_SEARCH_MIN = 3;
 const USER_SEARCH_MAX = 80;
@@ -362,7 +363,13 @@ export async function updateGroup(req, res) {
     if (typeof name === "string" && name.trim()) update.name = name.trim();
     if (typeof muted === "boolean") update.group_muted = muted;
     if (typeof description === "string") update.description = description.trim().slice(0, 500);
-    if (typeof image === "string") update.image = image;
+    if (image !== undefined) {
+      const safeImage = sanitizeProfilePic(image, req);
+      if (!safeImage.ok) {
+        return res.status(400).json({ message: "Invalid group image" });
+      }
+      update.image = safeImage.value;
+    }
     if (Object.keys(update).length === 0) {
       return res.status(400).json({ message: "Nothing to update" });
     }

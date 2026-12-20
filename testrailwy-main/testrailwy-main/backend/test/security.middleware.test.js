@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { securityHeaders } from "../src/middleware/security.js";
+import http from "node:http";
+import express from "express";
+import { safeJsonBodyErrors, securityHeaders } from "../src/middleware/security.js";
 import { csrfOriginGuard, allowedOriginsFromEnv } from "../src/middleware/csrf.js";
 
 function runHeaders() {
@@ -32,6 +34,49 @@ test("security headers: CSP and HSTS are sent even when TLS terminates at the pr
   assert.equal(headers.get("strict-transport-security"), "max-age=15552000; includeSubDomains");
   assert.equal(headers.get("x-content-type-options"), "nosniff");
   assert.equal(headers.get("x-frame-options"), "DENY");
+});
+
+test("malformed JSON gets a generic 400 without parser details", async () => {
+  const app = express();
+  app.use(express.json({ limit: "256kb" }));
+  app.use(safeJsonBodyErrors);
+  app.post("/api/auth/login", (_req, res) => res.status(200).json({ ok: true }));
+
+  const server = await new Promise((resolve) => {
+    const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
+  });
+  try {
+    const response = await new Promise((resolve, reject) => {
+      const body = "{invalid-json";
+      const request = http.request(
+        {
+          host: "127.0.0.1",
+          port: server.address().port,
+          path: "/api/auth/login",
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(body),
+            Connection: "close",
+          },
+        },
+        (res) => {
+          let text = "";
+          res.setEncoding("utf8");
+          res.on("data", (chunk) => (text += chunk));
+          res.on("end", () => resolve({ status: res.statusCode, text }));
+        }
+      );
+      request.on("error", reject);
+      request.end(body);
+    });
+
+    assert.equal(response.status, 400);
+    assert.deepEqual(JSON.parse(response.text), { message: "Invalid JSON body" });
+    assert.doesNotMatch(response.text, /position|line|column|SyntaxError/i);
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
 });
 
 test("csrf: safe methods are untouched", () => {

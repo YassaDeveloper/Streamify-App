@@ -30,7 +30,12 @@ import uploadsRoutes from "./routes/uploads.route.js";
 
 import { connectDB } from "./lib/db.js";
 import { loadMasterKey, loadJwtKeyPair, loadTlsBundle, tlsCertFingerprint } from "./lib/crypto/keys.js";
-import { securityHeaders, apiNoCache, makeRequestTimeout } from "./middleware/security.js";
+import {
+  securityHeaders,
+  safeJsonBodyErrors,
+  apiNoCache,
+  makeRequestTimeout,
+} from "./middleware/security.js";
 import { csrfOriginGuard, allowedOriginsFromEnv } from "./middleware/csrf.js";
 import { createRateLimiter } from "./middleware/rateLimiter.js";
 import { audit } from "./lib/audit.js";
@@ -69,6 +74,7 @@ app.post("/api/webhooks/stream", express.raw({ type: "*/*", limit: "1mb" }), str
 
 /* ------------------------------ body + cookies ------------------------------ */
 app.use(express.json({ limit: "256kb" })); // tight body cap → anti-DoS
+app.use(safeJsonBodyErrors);
 app.use(cookieParser());
 
 /* --------------------------- security middleware ---------------------------- */
