@@ -11,11 +11,47 @@ import { hasValidMailDomain } from "../lib/emailDomain.js";
 import { sanitizeProfilePic } from "../lib/profilePic.js";
 import { sendVerificationEmail, mailEnabled } from "../lib/mailer.js";
 import { isString, isNonEmptyString, sha256Hex } from "../lib/validation.js";
+import {
+  createUnknownAccountLockout,
+  LOGIN_LOCK_MESSAGE,
+  LOGIN_LOCK_MS,
+  LOGIN_MAX_ATTEMPTS,
+} from "../lib/accountLockout.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const LOGIN_MAX_ATTEMPTS = 5;
-const LOGIN_LOCK_MS = 15 * 60 * 1000;
 const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const unknownAccountLockout = createUnknownAccountLockout();
+
+// Watch tokens issued when no verification mail is sent (duplicate signup or
+// resend for an unknown/verified address) are decoys: they live here, never on
+// the real account, so the waiting-device poll cannot distinguish them from a
+// fresh pending signup.
+const DECOY_WATCH_MAX = 10_000;
+const decoyWatches = new Map(); // sha256(watch token) -> expiresAt (ms)
+
+function rememberDecoyWatch(hash, expires) {
+  const t = Date.now();
+  if (decoyWatches.size >= DECOY_WATCH_MAX) {
+    for (const [key, exp] of decoyWatches) {
+      if (exp <= t) decoyWatches.delete(key);
+    }
+    if (decoyWatches.size >= DECOY_WATCH_MAX) {
+      const oldest = decoyWatches.keys().next().value;
+      if (oldest !== undefined) decoyWatches.delete(oldest);
+    }
+  }
+  decoyWatches.set(hash, expires.getTime());
+}
+
+function isDecoyWatch(hash) {
+  const exp = decoyWatches.get(hash);
+  if (exp === undefined) return false;
+  if (exp <= Date.now()) {
+    decoyWatches.delete(hash);
+    return false;
+  }
+  return true;
+}
 
 /* -------------------------------------------------------------------------- */
 /* Cookie / token helpers                                                      */
@@ -152,13 +188,10 @@ export async function signup(req, res) {
     }
 
     const emailNorm = email.trim().toLowerCase();
-    const existingUser = await User.findOne({ emailHmac: emailLookupHash(emailNorm) });
-    if (existingUser) {
-      await audit("signup.duplicate", { meta: { emailHashed: false } });
-      return res.status(400).json({ message: "Email already exists, please use a diffrent one" });
-    }
 
-    // The domain must really accept mail (has MX records).
+    // The domain must really accept mail (has MX records). Run this before the
+    // account lookup so an existing address on a dead domain behaves the same
+    // as any other address on that domain.
     if (!(await hasValidMailDomain(emailNorm))) {
       return res.status(400).json({ message: "Invalid email domain" });
     }
@@ -169,25 +202,58 @@ export async function signup(req, res) {
       });
     }
 
+    // Same status, body and watch cookie as a fresh signup. Never reveal
+    // whether the address already exists; the real owner can use
+    // resend-verification if they still need the link.
+    const duplicateResponse = () => {
+      const watch = newVerificationToken();
+      rememberDecoyWatch(watch.hash, watch.expires);
+      setWatchCookie(res, watch.token);
+      return res.status(201).json({
+        success: true,
+        requiresVerification: true,
+        message: "Account created. Check your email to verify your address.",
+      });
+    };
+
+    const existingUser = await User.findOne({ emailHmac: emailLookupHash(emailNorm) });
+    if (existingUser) {
+      // Equalise the bcrypt cost paid by User.create() on the new-account path.
+      await bcrypt.compare(password, getDummyPasswordHash());
+      await audit("signup.duplicate", { meta: { emailHashed: false } });
+      return duplicateResponse();
+    }
+
     const idx = Math.floor(Math.random() * 100) + 1;
     const randomAvatar = generateAvatar(cleanName, idx);
     const verification = newVerificationToken();
     const watch = newVerificationToken();
 
-    const newUser = await User.create({
-      fullName: cleanName,
-      password,
-      emailHmac: emailLookupHash(emailNorm),
-      emailEnc: sealField("email", emailNorm),
-      emailVerified: false,
-      emailVerifyTokenHash: verification.hash,
-      emailVerifyExpires: verification.expires,
-      verifyWatchHash: watch.hash,
-      verifyWatchExpires: watch.expires,
-      bioEnc: "",
-      locationEnc: "",
-      profilePic: randomAvatar,
-    });
+    let newUser;
+    try {
+      newUser = await User.create({
+        fullName: cleanName,
+        password,
+        emailHmac: emailLookupHash(emailNorm),
+        emailEnc: sealField("email", emailNorm),
+        emailVerified: false,
+        emailVerifyTokenHash: verification.hash,
+        emailVerifyExpires: verification.expires,
+        verifyWatchHash: watch.hash,
+        verifyWatchExpires: watch.expires,
+        bioEnc: "",
+        locationEnc: "",
+        profilePic: randomAvatar,
+      });
+    } catch (error) {
+      // Two concurrent signups for the same address: the unique index rejected
+      // the second one. Answer exactly like any other duplicate signup.
+      if (error?.code === 11000) {
+        await audit("signup.duplicate", { meta: { emailHashed: false } });
+        return duplicateResponse();
+      }
+      throw error;
+    }
 
     // No session is issued until the email address is proven.
     const sent = await sendVerificationEmail(emailNorm, cleanName, verification.token);
@@ -301,8 +367,11 @@ export async function checkVerificationStatus(req, res) {
         verifyWatchHash: watchHash,
         verifyWatchExpires: { $gt: now },
       });
-      if (!pending) clearWatchCookie(res);
-      return res.status(200).json({ verified: false, expired: !pending });
+      if (!pending && !isDecoyWatch(watchHash)) {
+        clearWatchCookie(res);
+        return res.status(200).json({ verified: false, expired: true });
+      }
+      return res.status(200).json({ verified: false, expired: false });
     }
 
     clearWatchCookie(res);
@@ -351,6 +420,10 @@ export async function resendVerification(req, res) {
         }
       );
       await sendVerificationEmail(emailNorm, user.fullName, verification.token);
+    } else {
+      // Nothing was sent (unknown or already-verified address). Keep the watch
+      // token as a decoy so the status poll behaves like a pending verification.
+      rememberDecoyWatch(watch.hash, watch.expires);
     }
 
     // Generic answer: never reveals whether the account exists.
@@ -385,14 +458,20 @@ export async function login(req, res) {
     // Locked accounts are refused before any password work.
     if (user?.lockUntil && user.lockUntil.getTime() > Date.now()) {
       await audit("login.locked", { actor: user._id.toString(), meta: {} });
-      return res.status(429).json({
-        message: "Too many failed login attempts. Please try again later.",
-      });
+      return res.status(429).json({ message: LOGIN_LOCK_MESSAGE });
+    }
+
+    // Unknown addresses follow the same 5-failures → 15-minute lockout so the
+    // 429 response can never be used to confirm that an account exists.
+    if (!user && unknownAccountLockout.isLocked(hmac)) {
+      await audit("login.locked", { meta: { reason: "unknown-email" } });
+      return res.status(429).json({ message: LOGIN_LOCK_MESSAGE });
     }
 
     if (!user) {
       // Same bcrypt cost as a real check → no timing oracle for unknown emails.
       await bcrypt.compare(password, getDummyPasswordHash());
+      unknownAccountLockout.recordFailure(hmac);
       await audit("login.failed", { meta: { reason: "unknown-email" } });
       return res.status(401).json({ message: "Invalid email or password" });
     }

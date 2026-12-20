@@ -218,7 +218,16 @@ export async function getOnlineUsers(req, res) {
       { isOnline: true, lastSeen: { $lt: cutoff } },
       { isOnline: false }
     );
-    const onlineUsers = await User.find({ isOnline: true }).select("_id lastSeen");
+    // Presence is only shared with accepted friends. Never expose the global
+    // online roster (IDs + lastSeen) to arbitrary authenticated accounts.
+    const friendIds = Array.isArray(req.user.friends) ? req.user.friends : [];
+    if (friendIds.length === 0) {
+      return res.status(200).json([]);
+    }
+    const onlineUsers = await User.find({
+      _id: { $in: friendIds },
+      isOnline: true,
+    }).select("_id lastSeen");
     res.status(200).json(onlineUsers.map((u) => ({ _id: u._id.toString(), lastSeen: u.lastSeen })));
   } catch (error) {
     console.log("Error in getOnlineUsers controller", error.message);
